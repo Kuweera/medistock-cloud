@@ -21,6 +21,8 @@
   put("pc_treatment_orders", "o1", Object.assign({ medicineName: "TESTmed 500 mg", kind: "medicine", status: "active", scheduleType: "interval", doseValue: 2, doseUnit: "tablet", route: "by mouth", planId: "pl1" }, base));
   // Stage 5 seed: facility_administered injection (one visit 45 min ago = overdue, one 5 min ago, one tomorrow), a ward (inpatient_mar) dose, a take-home PRN order
   function mkEv(id, orderId, label, atMs) { put("pc_treatment_events", id, Object.assign({ orderId: orderId, planId: "pl1", kind: "medicine", label: label, plannedAt: atMs, plannedDay: localDay(atMs), plannedLocal: localDay(atMs) + " " + localHm(atMs), plannedDoseValue: 1, doseUnit: "mL", route: "intramuscular", status: "pending", instructions: "", idKey: id, idx: 0 }, base)); }
+  if (qs.get("timing")) { mkEv("tm45", "o1", "TIMING-45 minutes ago", Date.now() - 45 * 60000); mkEv("tm40a", "o1", "TIMING-40 minutes ahead", Date.now() + 40 * 60000); }   // timings test only
+  if (qs.get("settings")) put("pc_reminder_settings", F, Object.assign({ businessId: B, facilityId: F }, JSON.parse(qs.get("settings"))));
   put("pc_treatment_orders", "oF", Object.assign({ medicineName: "FACInj Ceftriaxone", kind: "medicine", status: "active", scheduleType: "interval", doseValue: 1, doseUnit: "mL", route: "intramuscular", planId: "pl1", administrationMode: "facility_administered", totalEvents: 3 }, base));
   mkEv("evF1", "oF", "FACInj Ceftriaxone", Date.now() - 45 * 60000); mkEv("evF2", "oF", "FACInj Ceftriaxone", Date.now() - 5 * 60000); mkEv("evF3", "oF", "FACInj Ceftriaxone", Date.now() + 5 * 3600000);
   put("pc_treatment_orders", "oW", Object.assign({ medicineName: "WARDMed Saline", kind: "medicine", status: "active", scheduleType: "interval", doseValue: 1, doseUnit: "mL", route: "intravenous", planId: "pl1", administrationMode: "inpatient_mar", totalEvents: 1 }, base));
@@ -30,6 +32,7 @@
   window.__db = { store: store, writes: writes, all: function (c) { var o = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) o.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return o; },
     add: function (c, id, d) { put(c, id, d); notifyAll(); } };
   function snapOf(q) {
+    if (q.type === "document") { var has = store.has(q.path), v = has ? JSON.parse(JSON.stringify(store.get(q.path))) : null; return { id: q.id, exists: function () { return has; }, data: function () { return v; }, metadata: { hasPendingWrites: false } }; }   // a single document (pc_reminder_settings)
     var docs = [];
     store.forEach(function (v, k) { var i = k.indexOf("/"), c = k.slice(0, i), id = k.slice(i + 1); if (c !== q.coll) return; for (var j = 0; j < q.wheres.length; j++) if (v[q.wheres[j].f] !== q.wheres[j].v) return;
       docs.push({ id: id, data: function () { return JSON.parse(JSON.stringify(v)); }, exists: function () { return true; }, metadata: { hasPendingWrites: false } }); });
@@ -51,7 +54,8 @@
     getDocs: function (q) { return Promise.resolve(snapOf(q)); },
     setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); },
     updateDoc: function (r, d) { write("update", r, d); notifyAll(); return Promise.resolve(); },
-    onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
+    onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); if (q.type === "document" && qs.get("denysettings")) { var ef = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[1]; setTimeout(function () { if (ef) ef(Object.assign(new Error("Missing or insufficient permissions (test)"), { code: "permission-denied" })); }, 0); return function () {}; }
+      setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
     writeBatch: function () { var ops = []; var w = {}; w.set = function (r, d) { ops.push(["set", r, d]); return w; }; w.update = function (r, d) { ops.push(["update", r, d]); return w; };
       w.commit = function () {
         // STAND-IN OF THE ATTENDANCE RULES A1-A5 as written in DEV3_RULES_REQUEST_V23.md (NOT the real v23 rules engine): the whole batch is refused on a violation.

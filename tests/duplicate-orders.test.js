@@ -44,3 +44,12 @@ test("only active medicine orders count; the order being changed is excluded by 
   assert.deepEqual(PCD.duplicateOrders(null, null), []);
 });
 test("the ignore table is one object with named rows", () => { assert.ok(PCD.INGREDIENT_IGNORE.forms.includes("tablet") && PCD.INGREDIENT_IGNORE.pharmacopoeia.includes("usp")); });
+test("'acid' alone does not match: Folic acid vs Ascorbic acid", () => {
+  assert.deepEqual(PCD.ingredientWords(["Folic acid 5mg Tablets"]), ["folic"]);
+  assert.deepEqual(PCD.duplicateOrders({ medicineId: "f", names: ["Folic Acid 5mg", "Folic Acid Tablets BP"] }, [order({ id: "a", name: "Ascorbic Acid 100mg", generic: "Ascorbic Acid Tablets" }, "p")]), []);
+  assert.equal(PCD.duplicateOrders({ medicineId: null, names: ["Folic acid"] }, [order({ id: "f2", name: "Folic Acid 5mg", generic: "Folic Acid Tablets" }, "p")]).length, 1, "folic still matches folic");
+});
+test("'vitamin' and 'vit' do not match: Vitamin C vs Vitamin B12", () => {
+  assert.deepEqual(PCD.duplicateOrders({ medicineId: "c", names: ["Vitamin C 500mg", "Vit C"] }, [order({ id: "b", name: "Vitamin B12 1000mcg", generic: "Vit B12 Tablets" }, "p")]), []);
+  assert.deepEqual(PCD.ingredientWords(["Vitamin C", "Vit B12"]), []);
+});
