@@ -509,11 +509,43 @@
     return { ok: staff.length === 0 && items.length > 0, staff: staff, items: items, notDone: items.filter(function (i) { return i.state !== "done"; }).length };
   }
 
+  // ---------------------------------------------------------------- same-medicine warning (active ingredient comparison)
+  // Words that do NOT identify a medicine. One table, easy to extend: add a word to the right row and the warning ignores it.
+  var INGREDIENT_IGNORE = {
+    forms: "tablet tablets tab tabs capsule capsules cap caps syrup suspension susp injection injectable inj cream ointment drops drop gel lotion spray solution oral powder sachet suppository suppositories pessary pessaries inhaler vial vials ampoule ampoules ampule infusion eye ear nasal dispersible chewable soluble effervescent coated enteric film release sustained extended modified",
+    units: "unit units",
+    pharmacopoeia: "bp usp ip",
+    filler: "and with for the of in plus per",
+    saltWords: "hydrochloride hcl sodium sulfate sulphate maleate acetate phosphate besylate besilate citrate tartrate succinate mesylate dihydrate trihydrate anhydrous"
+  };
+  var IGNORE_SET = (function () { var m = {}; Object.keys(INGREDIENT_IGNORE).forEach(function (k) { INGREDIENT_IGNORE[k].split(" ").forEach(function (w) { m[w] = 1; }); }); return m; })();
+  function nameWords(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean); }
+  // the active-ingredient words of one or more names: no dosage forms, no strengths or numbers (400mg, 500, 5ml), no pharmacopoeia tags, no filler, no word shorter than 4 letters
+  function ingredientWords(names) {
+    var out = [];
+    (Array.isArray(names) ? names : [names]).forEach(function (n) { nameWords(n).forEach(function (w) { if (w.length >= 4 && !/^\d/.test(w) && !IGNORE_SET[w] && out.indexOf(w) < 0) out.push(w); }); });
+    return out;
+  }
+  // draft = { medicineId, names: [typed name, generic name] }; returns [{ order, matched: [words] | [], sameItem: bool }]
+  // the same stock item (medicineId) is always a duplicate; otherwise any shared ingredient word is; a drug with no ingredient word never matches
+  function duplicateOrders(draft, activeOrders) {
+    var dw = ingredientWords(draft && draft.names), id = draft && draft.medicineId, out = [];
+    (activeOrders || []).forEach(function (o) {
+      if (!o || o.kind !== "medicine" || o.status !== "active") return;
+      if (id && o.medicineId && o.medicineId === id) { out.push({ order: o, matched: [], sameItem: true }); return; }
+      var ow = ingredientWords([o.medicineName, o.generic]), shared = dw.filter(function (w) { return ow.indexOf(w) >= 0; });
+      if (shared.length) out.push({ order: o, matched: shared, sameItem: false });
+    });
+    return out;
+  }
+  function duplicateText(d) { return d.sameItem ? "same medicine in your stock list" : "matched on: " + d.matched.join(", "); }
+
   var api = { SCHEMA: SCHEMA, PCDError: PCDError, FRIENDLY: FRIENDLY, friendlyError: friendlyError, technicalDetail: technicalDetail, stepRef: stepRef, diagnose: diagnose, isOfflineError: isOfflineError,
     daysUntil: daysUntil, expiryMs: expiryMs, isExpired: isExpired, sellable: sellable, fefoSort: fefoSort, summarise: summarise, planFefo: planFefo, planManual: planManual,
     statusFor: statusFor, doseText: doseText, qtyState: qtyState, queueGroup: queueGroup, newRequestId: newRequestId, lineId: lineId, localDay: localDay, r4: r4,
     runDispense: runDispense, Queue: Queue, syncQueue: syncQueue, buildReport: buildReport, deviceQueued: deviceQueued, reservedByDrug: reservedByDrug, reservedByOrder: reservedByOrder,
     consumableRequest: consumableRequest, isConsumableItem: isConsumableItem, stockLine: stockLine,
-    closeVisitWrites: closeVisitWrites, takeHomeVisit: takeHomeVisit };
+    closeVisitWrites: closeVisitWrites, takeHomeVisit: takeHomeVisit,
+    INGREDIENT_IGNORE: INGREDIENT_IGNORE, ingredientWords: ingredientWords, duplicateOrders: duplicateOrders, duplicateText: duplicateText };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCD = api;
 })(typeof window !== "undefined" ? window : this);

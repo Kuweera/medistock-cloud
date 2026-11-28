@@ -1379,7 +1379,7 @@
     if (obCtx.kind === "medicine") {
       const names = medNames();
       const al = PCS.allergyMatches(names, allergies); if (al.length) { block = true; msgs.push('<div class="alert-box"><b>Allergy warning:</b> the patient is recorded as allergic to ' + al.map(a => esc(a.substance) + (a.reaction ? " (" + esc(a.reaction) + ")" : "")).join(", ") + ". Matching is by name only; allergies to a whole group of medicines are not detected.</div>"); }
-      const dup = PCS.duplicateOrders(names, tOrders.filter(x => x.status === "active" && !(obCtx.base && x.id === obCtx.base.id))); if (dup.length) { block = true; msgs.push('<div class="alert-box"><b>Same medicine already ordered:</b> ' + dup.map(d => esc(d.medicineName) + " (" + esc(PCS.describe(d)) + ")").join("; ") + "</div>"); }
+      const dup = PCD.duplicateOrders({ medicineId: (drugByName($("obMed").value.trim()) || {}).id || null, names: names }, tOrders.filter(x => x.status === "active" && !(obCtx.base && x.id === obCtx.base.id))); if (dup.length) { block = true; msgs.push('<div class="alert-box"><b>Same medicine already ordered:</b> ' + dup.map(d => esc(d.order.medicineName) + " (" + esc(PCS.describe(d.order)) + ") \u2013 " + esc(PCD.duplicateText(d))).join("; ") + "</div>"); }
       const rule = PCS.ruleFor(names, dRules, todayIso());
       const evs = (o.scheduleType === "prn" ? [] : (PCS.validate(Object.assign({}, o, { startAt: o.startAt || Date.now() })) ? [] : PCS.generate(o)));
       const perDay = o.scheduleType === "prn" ? (o.sched.maxPerDay || 0) : PCS.maxPerDay(evs);
