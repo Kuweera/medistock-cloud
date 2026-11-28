@@ -743,6 +743,54 @@
     return h;
   }
 
+  // ---------------------------------------------------------------- Stage E: clinical details of THIS visit, read only (needs patient.view)
+  // Signs and symptoms (pc_complaints), diagnosis (pc_diagnoses), the treatment plan and ALL its orders (pc_treatment_plans, pc_treatment_orders) of the visit the prescription came from.
+  // Never internal clinical notes, never another visit. Without patient.view nothing is read and only a short note is shown. A server refusal is remembered for the session and not retried.
+  const CD = { open: false, byVisit: {} };
+  const CD_SET = { outpatient: "Outpatient", home: "At home", inpatient: "Inpatient", procedure_room: "Procedure room" };
+  const CD_MODE = { take_home: "Take-home", facility_administered: "Given at the facility", inpatient_mar: "Ward chart (MAR)" };
+  const CD_ST = { active: "Active", completed: "Completed", stopped: "Stopped", cancelled: "Cancelled", superseded: "Replaced by a newer version" };
+  function clinicalHtml(i) {
+    const enc = (D && ((D.order && D.order.encounterId) || (D.rx && D.rx.encounterId))) || "";
+    let h = '<div class="step" id="cdBox"><h3>Clinical details (read only)</h3>';
+    if (!can("patient.view")) return h + '<div class="pt-meta" id="cdNote">Clinical details are not available to your role.</div></div>';
+    if (!enc) return h + '<div class="pt-meta">This prescription is not linked to a visit, so there are no clinical details to show.</div></div>';
+    const st = CD.byVisit[enc];
+    if (st && st.state === "denied") return h + '<div class="pt-meta" id="cdNote">Clinical details are not available to your role.</div></div>';
+    if (!CD.open) return h + '<button type="button" class="btn-small btn-secondary" data-act="cdopen">Show diagnosis, symptoms and treatment plan</button></div>';
+    h += '<button type="button" class="btn-small btn-secondary" data-act="cdhide" style="margin-bottom:8px">Hide</button>';
+    if (!st || st.state === "loading") return h + '<div class="hint2">Loading...</div></div>';
+    if (st.state === "offline") return h + '<div class="warn-box">The clinical details could not be loaded (no connection and nothing saved on this device). Connect and try again.</div><button type="button" class="btn-small btn-secondary" data-act="cdretry">Try again</button></div>';
+    const d = st.data;
+    const live = d.complaints.filter(c => c.status === "active"), dx = d.diagnoses.filter(x => x.status === "active");
+    h += '<div class="pt-meta" style="font-weight:600">Signs and symptoms</div>' + (live.length ? live.map(c => '<div class="pt-meta">' + esc(c.name) + (c.severity ? " (" + esc(c.severity) + ")" : "") + (c.onset ? " · started " + esc(c.onset) : "") + "</div>").join("") : '<div class="pt-meta">None recorded in this visit.</div>');
+    h += '<div class="pt-meta" style="font-weight:600;margin-top:8px">Diagnosis</div>' + (dx.length ? dx.map(x => '<div class="pt-meta">' + esc(x.name) + (x.icd10 ? " · " + esc(x.icd10) : "") + (x.role ? " · " + (x.role === "primary" ? "Primary" : "Secondary") : "") + (x.certainty ? " · " + esc(x.certainty) : "") + "</div>").join("") : '<div class="pt-meta">None recorded in this visit.</div>');
+    h += '<div class="pt-meta" style="font-weight:600;margin-top:8px">Treatment plan</div>';
+    h += d.plans.length ? d.plans.map(p => {
+      const os = d.orders.filter(o => o.planId === p.id).sort((a, b) => (a.prescribedAt || 0) - (b.prescribedAt || 0));
+      return '<div class="cand"><div class="pt-name">' + esc(p.title || "Treatment plan") + ' <span class="chip">' + esc(CD_ST[p.status] || p.status || "") + "</span></div>" +
+        '<div class="pt-meta">' + esc(CD_SET[p.careSetting] || "") + (p.prescriberName ? " · by " + esc(p.prescriberName) : "") + ((p.diagnosisNames || []).length ? "<br>For: " + p.diagnosisNames.map(esc).join(", ") : "") + "</div>" +
+        (os.length ? os.map(o => '<div class="pt-meta" style="margin-top:4px"><b>' + (o.kind === "procedure" ? esc(o.procedureName || "Procedure") : esc(o.medicineName || "") + (o.strength ? " " + esc(o.strength) : "")) + "</b> " + esc(o.kind === "consumable" ? "(consumable)" : o.kind === "procedure" ? "(procedure)" : "") +
+          (o.kind === "medicine" ? "<br>" + esc([o.doseValue != null ? o.doseValue + " " + (o.doseUnit || "") : "", o.route || ""].filter(Boolean).join(" · ")) : "") +
+          (o.scheduleType ? "<br>" + esc(PCS.describe(o)) : "") + "<br>" + esc([CD_MODE[o.administrationMode] || "", CD_ST[o.status] || o.status || ""].filter(Boolean).join(" · ")) + "</div>").join("") : '<div class="pt-meta">No orders in this plan.</div>') + "</div>";
+    }).join("") : '<div class="pt-meta">No treatment plan recorded in this visit.</div>';
+    return h + "</div>";
+  }
+  async function loadClinical(enc) {
+    const cur = CD.byVisit[enc]; if (cur && (cur.state === "loading" || cur.state === "denied" || cur.state === "ok")) return;
+    CD.byVisit[enc] = { state: "loading" }; renderAct();
+    const base = [where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("encounterId", "==", enc)];
+    const rd = (c, b) => getDocs(query(collection(db, c), ...(b || base), limit(300))).then(s => s.docs.map(x => ({ id: x.id, ...x.data() })));
+    // a plan belongs to the PATIENT and may continue over later visits (no encounterId on it): read the patient's plans, show only those that hold orders of THIS visit, and list only this visit's orders
+    const pid = info(D.row).patientId, pbase = [where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("patientId", "==", pid)];
+    try {
+      const [complaints, diagnoses, orders, allPlans] = await Promise.all([rd("pc_complaints"), rd("pc_diagnoses"), rd("pc_treatment_orders"), rd("pc_treatment_plans", pbase)]);
+      const planIds = new Set(orders.map(o => o.planId)), plans = allPlans.filter(p => planIds.has(p.id));
+      CD.byVisit[enc] = { state: "ok", data: { complaints: complaints, diagnoses: diagnoses, plans: plans, orders: orders } };
+    } catch (e) { CD.byVisit[enc] = { state: e && e.code === "permission-denied" ? "denied" : "offline" }; }
+    renderAct();
+  }
+
   function renderAct() {
     const card = $("actCard"); if (!D) { card.classList.add("hidden"); return; }
     card.classList.remove("hidden");
@@ -753,6 +801,7 @@
     h += '<div class="pt-meta">' + esc(i.patientName) + (regNos[i.patientId] ? " · " + esc(regNos[i.patientId]) : "") + (i.encounterNo ? " · Visit " + esc(i.encounterNo) : "") + "</div>";
     const al = i.patientId ? PCS.allergyMatches([i.medicine], allergies.filter(a => a.patientId === i.patientId)) : [];
     if (al.length) h += '<div class="alert-box">Allergy warning: this patient has a recorded allergy that matches this medicine. Check with the prescriber before dispensing.</div>';
+    h += clinicalHtml(i);
     h += '<div class="info-box">Dispensing only gives out the medicine and removes it from stock. It does <b>not</b> record that the patient took it. The nurse records that separately in Treatment &amp; MAR.</div>';
     if (D.earlier.length) { const tot = D.earlier.reduce((s, x) => s + num(x.qtyDispensed), 0); if (tot > 0) h += '<div class="warn-box">An earlier version of this prescription already had <b>' + esc(tot) + "</b> dispensed. This version was created when the order was changed. Check how much the patient still needs before dispensing.</div>"; }
     const qi = queuedItems(D.id);
@@ -1177,6 +1226,8 @@
   $("actCard").addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b || !D) return; const a = b.dataset.act;
     if (a === "addcons") { const o = D.order || {}, i = info(D.row); openConsumable({ encounterId: o.encounterId, patientId: i.patientId, patientName: i.patientName, encounterNo: o.encounterNo, planId: o.planId }); return; }
+    if (a === "cdopen" || a === "cdretry") { const enc = (D.order && D.order.encounterId) || (D.rx && D.rx.encounterId) || ""; CD.open = true; if (a === "cdretry" && CD.byVisit[enc] && CD.byVisit[enc].state === "offline") delete CD.byVisit[enc]; if (enc) loadClinical(enc); else renderAct(); return; }
+    if (a === "cdhide") { CD.open = false; renderAct(); return; }
     if (a === "close") { D = null; $("actCard").classList.add("hidden"); renderList(); }
     else if (a === "confirm") doConfirm();
     else if (a === "pay") { D.payMode = b.dataset.m; renderAct(); }

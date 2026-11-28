@@ -279,6 +279,7 @@
 <script src="pc-ux.js"></script>
 <script src="pc-fields.js"></script>
 <script src="pc-sched.js"></script>
+<script src="pc-remind.js"></script>
 <script type="module">
   const { initializeApp, getAuth, onAuthStateChanged, getFirestore, doc, getDoc: _getDoc, getDocs, setDoc, collection, onSnapshot, serverTimestamp, query, where, limit, writeBatch, getDocFromCache } = window.top.MC.api(window);
 
@@ -301,7 +302,7 @@
 
   let me = null, role = null, businessId = null, facilityId = null, facility = null, perms = {}, myName = "";
   let dayEvents = {}, held = [], orders = [], plans = [], allergies = [], filter = "due", selId = null, selPrn = null, selRecs = [], unsubRec = null, evMap = {};
-  const GRACE = 30, SOON = 30;
+  let GRACE = PCRM.settingsOf(null).graceMin, SOON = PCRM.settingsOf(null).soonMin;   // Developer 4's defaults until the facility's pc_reminder_settings arrives
   const can = k => role === "owner" || perms[k] === true;
   const tz = () => (facility && facility.timezone) || "Africa/Kampala";
   const todayLocal = () => PCS.utcToLocal(Date.now(), tz()).date;
@@ -590,6 +591,8 @@
     $("shopIndicator").textContent = "Patient Care · " + facility.name;
     $("gateCard").classList.add("hidden"); $("mainArea").classList.remove("hidden");
     startEvents();
+    // timings agree with the alerts page: the facility's pc_reminder_settings; missing, unreadable or out of range = Developer 4's defaults
+    onSnapshot(doc(db, "pc_reminder_settings", facilityId), s => { const v = PCRM.settingsOf(s.exists() ? s.data() : null); GRACE = v.graceMin; SOON = v.soonMin; render(); }, () => { const v = PCRM.settingsOf(null); GRACE = v.graceMin; SOON = v.soonMin; });
     onSnapshot(query(collection(db, "pc_treatment_events"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("status", "==", "held"), limit(300)), s => { held = s.docs.map(x => ({ id: x.id, ...x.data() })); render(); }, () => {});
     onSnapshot(query(collection(db, "pc_treatment_orders"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("status", "==", "active"), limit(500)), s => { orders = s.docs.map(x => ({ id: x.id, ...x.data() })); render(); }, () => {});
     onSnapshot(query(collection(db, "pc_treatment_plans"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("status", "==", "active"), limit(300)), s => { plans = s.docs.map(x => ({ id: x.id, ...x.data() })); render(); }, () => {});

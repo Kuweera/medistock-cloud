@@ -516,6 +516,7 @@
     units: "unit units",
     pharmacopoeia: "bp usp ip",
     filler: "and with for the of in plus per",
+    generic: "acid vitamin vit",
     saltWords: "hydrochloride hcl sodium sulfate sulphate maleate acetate phosphate besylate besilate citrate tartrate succinate mesylate dihydrate trihydrate anhydrous"
   };
   var IGNORE_SET = (function () { var m = {}; Object.keys(INGREDIENT_IGNORE).forEach(function (k) { INGREDIENT_IGNORE[k].split(" ").forEach(function (w) { m[w] = 1; }); }); return m; })();
