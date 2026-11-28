@@ -1,0 +1,1251 @@
+{
+ "format": "medistock-range-proposals",
+ "formatVersion": 1,
+ "proposals": [
+  {
+   "kind": "alert_rule",
+   "key": "fever_axillary_screen_gte_37_5",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "temperatureC",
+   "unit": "°C",
+   "operator": "gte",
+   "value": 37.5,
+   "ruleType": "screening",
+   "method": "axillary",
+   "minAgeMonths": 2,
+   "maxAgeMonths": 60,
+   "group": "fever",
+   "message": "Axillary temperature at or above 37.5 °C: fever screening threshold. Assess further; this is not a diagnosis.",
+   "reviewRequired": true,
+   "boundaryNote": "Measurement site: axillary. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
+   "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
+   "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "IMCI In-service Training, Module 1, Assess Fever",
+   "sourcePage": "p. 57",
+   "sourceUrl": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 1, Assess Fever",
+     "version": "",
+     "page": "p. 57",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO/PAHO",
+     "title": "Primary Healthcare Guide for Children and Adolescents, 6.3 Fever",
+     "version": "2022",
+     "page": "",
+     "url": "https://www.paho.org/sites/default/files/who_2022_phc_children_adolescents_1.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "fever_rectal_core_gte_38_0",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "temperatureC",
+   "unit": "°C",
+   "operator": "gte",
+   "value": 38,
+   "ruleType": "screening",
+   "method": "rectal_or_core",
+   "minAgeMonths": 2,
+   "maxAgeMonths": 60,
+   "group": "fever",
+   "message": "Rectal or core temperature at or above 38.0 °C: fever threshold. Assess further; this is not a diagnosis.",
+   "reviewRequired": true,
+   "boundaryNote": "Measurement site: rectal or_core. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
+   "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
+   "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "IMCI In-service Training, Module 1, Assess Fever",
+   "sourcePage": "p. 57",
+   "sourceUrl": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 1, Assess Fever",
+     "version": "",
+     "page": "p. 57",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO/PAHO",
+     "title": "Primary Healthcare Guide for Children and Adolescents, 6.3 Fever",
+     "version": "2022",
+     "page": "",
+     "url": "https://www.paho.org/sites/default/files/who_2022_phc_children_adolescents_1.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "fever_axillary_high_gte_38_5",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "temperatureC",
+   "unit": "°C",
+   "operator": "gte",
+   "value": 38.5,
+   "ruleType": "alert",
+   "method": "axillary",
+   "minAgeMonths": 2,
+   "maxAgeMonths": 60,
+   "group": "fever",
+   "message": "Axillary temperature at or above 38.5 °C: high-fever threshold (WHO IMCI child assessment). Clinical assessment needed.",
+   "reviewRequired": true,
+   "boundaryNote": "Measurement site: axillary. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
+   "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
+   "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "IMCI In-service Training, Module 1, Assess Fever",
+   "sourcePage": "p. 57",
+   "sourceUrl": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 1, Assess Fever",
+     "version": "",
+     "page": "p. 57",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO/PAHO",
+     "title": "Primary Healthcare Guide for Children and Adolescents, 6.3 Fever",
+     "version": "2022",
+     "page": "",
+     "url": "https://www.paho.org/sites/default/files/who_2022_phc_children_adolescents_1.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "fever_rectal_high_gte_39_0",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "temperatureC",
+   "unit": "°C",
+   "operator": "gte",
+   "value": 39,
+   "ruleType": "alert",
+   "method": "rectal",
+   "minAgeMonths": 2,
+   "maxAgeMonths": 60,
+   "group": "fever",
+   "message": "Rectal temperature at or above 39.0 °C: high-fever threshold (WHO IMCI). Clinical assessment needed.",
+   "reviewRequired": true,
+   "boundaryNote": "Measurement site: rectal. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
+   "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
+   "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "IMCI In-service Training, Module 1, Assess Fever",
+   "sourcePage": "p. 57",
+   "sourceUrl": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 1, Assess Fever",
+     "version": "",
+     "page": "p. 57",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO/PAHO",
+     "title": "Primary Healthcare Guide for Children and Adolescents, 6.3 Fever",
+     "version": "2022",
+     "page": "",
+     "url": "https://www.paho.org/sites/default/files/who_2022_phc_children_adolescents_1.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "muac_child_sam_lt_11_5",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "muacCm",
+   "unit": "cm",
+   "operator": "lt",
+   "value": 11.5,
+   "ruleType": "alert",
+   "minAgeMonths": 6,
+   "maxAgeMonths": 60,
+   "group": "muac_child",
+   "message": "MUAC below 11.5 cm: severe acute malnutrition by the MUAC criterion. Full assessment needed.",
+   "reviewRequired": false,
+   "boundaryNote": "Exactly 11.5 cm is NOT in this band: it is moderate (WHO). Children 6 to 59 months only (6 up to, not including, 60). Not for older children or adults. MUAC is not the only nutritional assessment; bilateral pitting oedema or other criteria can independently indicate severe acute malnutrition. The evidence proposal says the UCG wording differs, but it does not give that wording: the reviewer must add it here.",
+   "notes": "Proposal 3.2. Lower-inclusive, upper-exclusive.",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT - CLINICIAN APPROVAL REQUIRED",
+   "source": "WHO; eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months; https://www.who.int/tools/elena/interventions/food-children-mam | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months",
+   "sourceUrl": "https://www.who.int/tools/elena/interventions/food-children-mam",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months",
+     "version": "",
+     "page": "",
+     "url": "https://www.who.int/tools/elena/interventions/food-children-mam",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Guideline on the prevention and management of wasting and nutritional oedema in infants and children under 5 years",
+     "version": "2023",
+     "page": "",
+     "url": "https://www.ncbi.nlm.nih.gov/books/NBK601642/",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "CDC",
+     "title": "WHO-based MUAC reference tables",
+     "version": "",
+     "page": "",
+     "url": "https://www.cdc.gov/immigrant-refugee-health/media/pdfs/2025/06/MUAC-reference-tables_WHO-508.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "muac_child_mam_11_5_to_12_5",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "muacCm",
+   "unit": "cm",
+   "operator": "range",
+   "min": 11.5,
+   "max": 12.5,
+   "ruleType": "screening",
+   "minAgeMonths": 6,
+   "maxAgeMonths": 60,
+   "group": "muac_child",
+   "message": "MUAC 11.5 cm up to, not including, 12.5 cm: moderate acute malnutrition by the MUAC criterion. Further assessment needed.",
+   "reviewRequired": false,
+   "boundaryNote": "Exactly 11.5 cm is included; exactly 12.5 cm is not. Children 6 to 59 months only (6 up to, not including, 60). Not for older children or adults. MUAC is not the only nutritional assessment; bilateral pitting oedema or other criteria can independently indicate severe acute malnutrition. The evidence proposal says the UCG wording differs, but it does not give that wording: the reviewer must add it here.",
+   "notes": "Proposal 3.2. 12.5 cm or above is 'not classified as moderate or severe by this criterion alone'; no 'normal' record is made for it.",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT - CLINICIAN APPROVAL REQUIRED",
+   "source": "WHO; eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months; https://www.who.int/tools/elena/interventions/food-children-mam | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months",
+   "sourceUrl": "https://www.who.int/tools/elena/interventions/food-children-mam",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months",
+     "version": "",
+     "page": "",
+     "url": "https://www.who.int/tools/elena/interventions/food-children-mam",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Guideline on the prevention and management of wasting and nutritional oedema in infants and children under 5 years",
+     "version": "2023",
+     "page": "",
+     "url": "https://www.ncbi.nlm.nih.gov/books/NBK601642/",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "CDC",
+     "title": "WHO-based MUAC reference tables",
+     "version": "",
+     "page": "",
+     "url": "https://www.cdc.gov/immigrant-refugee-health/media/pdfs/2025/06/MUAC-reference-tables_WHO-508.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "spo2_oxygen_indicated_lt_90",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "spo2",
+   "unit": "%",
+   "operator": "lt",
+   "value": 90,
+   "ruleType": "alert",
+   "allAges": true,
+   "group": "spo2",
+   "message": "Oxygen saturation below 90%: WHO says oxygen is indicated for stable adults and children. Check the reading and the patient.",
+   "reviewRequired": false,
+   "boundaryNote": "Exactly 90% is not below 90%, so this rule does not fire. 90% is the lower edge of the WHO target for stable patients and must NOT be read as automatically normal. It also fires for a patient with emergency signs (whose threshold is higher).",
+   "notes": "Proposal 3.3. Record oxygen therapy status and measurement quality.",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT",
+   "source": "WHO; Clinical Care for Severe Acute Respiratory Infection - Toolkit; version Update 2022; section 6.1, p. 100; https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1 | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
+   "sourcePage": "section 6.1, p. 100",
+   "sourceUrl": "https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1",
+   "sourceVersion": "Update 2022",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
+     "version": "Update 2022",
+     "page": "section 6.1, p. 100",
+     "url": "https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Updated Guideline: Paediatric Emergency Triage, Assessment and Treatment",
+     "version": "",
+     "page": "",
+     "url": "https://iris.who.int/bitstream/handle/10665/204463/9789241510219_eng.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "spo2_oxygen_indicated_lt_94_emergency_signs",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "spo2",
+   "unit": "%",
+   "operator": "lt",
+   "value": 94,
+   "ruleType": "alert",
+   "allAges": true,
+   "requireFlags": [
+    "emergency_signs"
+   ],
+   "group": "spo2",
+   "message": "Oxygen saturation below 94% with emergency signs: WHO says oxygen is indicated. Immediate clinical assessment.",
+   "reviewRequired": false,
+   "boundaryNote": "Only when the visit states that emergency signs are present (clinical flag emergency_signs). If it is not stated, this rule does not run. Whether this should be an emergency rule that must be acknowledged is the reviewer's decision.",
+   "notes": "Proposal 3.3. WHO target for emergency signs or resuscitation is 94% or above.",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT",
+   "source": "WHO; Clinical Care for Severe Acute Respiratory Infection - Toolkit; version Update 2022; section 6.1, p. 100; https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1 | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
+   "sourcePage": "section 6.1, p. 100",
+   "sourceUrl": "https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1",
+   "sourceVersion": "Update 2022",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
+     "version": "Update 2022",
+     "page": "section 6.1, p. 100",
+     "url": "https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Updated Guideline: Paediatric Emergency Triage, Assessment and Treatment",
+     "version": "",
+     "page": "",
+     "url": "https://iris.who.int/bitstream/handle/10665/204463/9789241510219_eng.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "range",
+   "key": "spo2_pregnancy_who_range_text_only",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "spo2",
+   "unit": "%",
+   "refText": "WHO gives a range of 92 to 95% for pregnancy (oxygen indicated below 92-95%; target 92-95% or above). It is a range, not one number. No number is chosen here.",
+   "pregnancy": "pregnant",
+   "allAges": true,
+   "reviewRequired": true,
+   "boundaryNote": "Text only: no flag is calculated. A clinician must choose and approve the number before any pregnancy alert can run. Applies to pregnancy only.",
+   "notes": "Proposal 3.3. Pregnancy and lactation are stored separately; this rule says nothing about lactation.",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT - PREGNANCY RULE REQUIRES CLINICAL REVIEW",
+   "source": "WHO; Clinical Care for Severe Acute Respiratory Infection - Toolkit; version Update 2022; section 6.1, p. 100; https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1 | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
+   "sourcePage": "section 6.1, p. 100",
+   "sourceUrl": "https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1",
+   "sourceVersion": "Update 2022",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
+     "version": "Update 2022",
+     "page": "section 6.1, p. 100",
+     "url": "https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Updated Guideline: Paediatric Emergency Triage, Assessment and Treatment",
+     "version": "",
+     "page": "",
+     "url": "https://iris.who.int/bitstream/handle/10665/204463/9789241510219_eng.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "fast_breathing_imci_gte_60_0_to_2m",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "operator": "gte",
+   "value": 60,
+   "ruleType": "screening",
+   "minAgeMonths": 0,
+   "maxAgeMonths": 2,
+   "group": "fast_breathing",
+   "message": "Breathing rate at or above 60/min for this age: positive fast-breathing screen (WHO IMCI). Assess for danger signs; not a diagnosis.",
+   "reviewRequired": true,
+   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. The UCG wording at these cut-offs is reported to use '>' instead of '>=' (see the source conflicts list).",
+   "notes": "Proposal 3.4. Danger signs are assessed separately.",
+   "evidenceStatus": "DRAFT SCREENING RULE - SEVERITY REQUIRES APPROVAL",
+   "source": "WHO; Management of Acute Respiratory Infections in Children; https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "Management of Acute Respiratory Infections in Children",
+   "sourceUrl": "https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "Management of Acute Respiratory Infections in Children",
+     "version": "",
+     "page": "",
+     "url": "https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 10",
+     "version": "",
+     "page": "",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_mod10.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Pocket Book of Hospital Care for Children",
+     "version": "2nd edition",
+     "page": "",
+     "url": "https://iris.who.int/handle/10665/81170",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "fast_breathing_imci_gte_50_2_to_12m",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "operator": "gte",
+   "value": 50,
+   "ruleType": "screening",
+   "minAgeMonths": 2,
+   "maxAgeMonths": 12,
+   "group": "fast_breathing",
+   "message": "Breathing rate at or above 50/min for this age: positive fast-breathing screen (WHO IMCI). Assess for danger signs; not a diagnosis.",
+   "reviewRequired": true,
+   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. The UCG wording at these cut-offs is reported to use '>' instead of '>=' (see the source conflicts list).",
+   "notes": "Proposal 3.4. Danger signs are assessed separately.",
+   "evidenceStatus": "DRAFT SCREENING RULE - SEVERITY REQUIRES APPROVAL",
+   "source": "WHO; Management of Acute Respiratory Infections in Children; https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "Management of Acute Respiratory Infections in Children",
+   "sourceUrl": "https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "Management of Acute Respiratory Infections in Children",
+     "version": "",
+     "page": "",
+     "url": "https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 10",
+     "version": "",
+     "page": "",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_mod10.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Pocket Book of Hospital Care for Children",
+     "version": "2nd edition",
+     "page": "",
+     "url": "https://iris.who.int/handle/10665/81170",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "alert_rule",
+   "key": "fast_breathing_imci_gte_40_12_to_60m",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "operator": "gte",
+   "value": 40,
+   "ruleType": "screening",
+   "minAgeMonths": 12,
+   "maxAgeMonths": 60,
+   "group": "fast_breathing",
+   "message": "Breathing rate at or above 40/min for this age: positive fast-breathing screen (WHO IMCI). Assess for danger signs; not a diagnosis.",
+   "reviewRequired": true,
+   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. The UCG wording at these cut-offs is reported to use '>' instead of '>=' (see the source conflicts list).",
+   "notes": "Proposal 3.4. Danger signs are assessed separately.",
+   "evidenceStatus": "DRAFT SCREENING RULE - SEVERITY REQUIRES APPROVAL",
+   "source": "WHO; Management of Acute Respiratory Infections in Children; https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "WHO",
+   "sourceTitle": "Management of Acute Respiratory Infections in Children",
+   "sourceUrl": "https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf",
+   "sourceMap": [
+    {
+     "org": "WHO",
+     "title": "Management of Acute Respiratory Infections in Children",
+     "version": "",
+     "page": "",
+     "url": "https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "IMCI In-service Training, Module 10",
+     "version": "",
+     "page": "",
+     "url": "https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_mod10.pdf",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "WHO",
+     "title": "Pocket Book of Hospital Care for Children",
+     "version": "2nd edition",
+     "page": "",
+     "url": "https://iris.who.int/handle/10665/81170",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_pulse_under_1y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "pulse",
+   "unit": "/min",
+   "refMin": 120,
+   "refMax": 160,
+   "minAgeMonths": 0,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group 'Under 1 year'. The month limits (0 up to, not including, 12) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 12
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_systolic_bp_under_1y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "bpSys",
+   "unit": "mmHg",
+   "refMin": 70,
+   "refMax": 90,
+   "minAgeMonths": 0,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group 'Under 1 year'. The month limits (0 up to, not including, 12) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 12
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_resp_rate_under_1y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "refMin": 30,
+   "refMax": 40,
+   "minAgeMonths": 0,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group 'Under 1 year'. The month limits (0 up to, not including, 12) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 12
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_pulse_1_to_5y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "pulse",
+   "unit": "/min",
+   "refMin": 100,
+   "refMax": 120,
+   "minAgeMonths": 12,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group '1-5 years'. The month limits (12 up to, not including, 72) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 72
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_systolic_bp_1_to_5y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "bpSys",
+   "unit": "mmHg",
+   "refMin": 80,
+   "refMax": 90,
+   "minAgeMonths": 12,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group '1-5 years'. The month limits (12 up to, not including, 72) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 72
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_resp_rate_1_to_5y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "refMin": 25,
+   "refMax": 30,
+   "minAgeMonths": 12,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group '1-5 years'. The month limits (12 up to, not including, 72) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 72
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_pulse_6_to_12y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "pulse",
+   "unit": "/min",
+   "refMin": 80,
+   "refMax": 100,
+   "minAgeMonths": 72,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group '6-12 years'. The month limits (72 up to, not including, 156) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 156
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_systolic_bp_6_to_12y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "bpSys",
+   "unit": "mmHg",
+   "refMin": 90,
+   "refMax": 110,
+   "minAgeMonths": 72,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group '6-12 years'. The month limits (72 up to, not including, 156) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 156
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_resp_rate_6_to_12y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "refMin": 20,
+   "refMax": 25,
+   "minAgeMonths": 72,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group '6-12 years'. The month limits (72 up to, not including, 156) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "maxAgeMonths": 156
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_pulse_over_12y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "pulse",
+   "unit": "/min",
+   "refMin": 60,
+   "refMax": 100,
+   "minAgeMonths": 156,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group 'Over 12 years'. The month limits (156 up to, not including, no maximum) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_systolic_bp_over_12y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "bpSys",
+   "unit": "mmHg",
+   "refMin": 100,
+   "refMax": 120,
+   "minAgeMonths": 156,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group 'Over 12 years'. The month limits (156 up to, not including, no maximum) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  },
+  {
+   "kind": "range",
+   "key": "ucg2023_resp_rate_over_12y",
+   "version": 1,
+   "subjectType": "vital",
+   "subjectId": "respRate",
+   "unit": "/min",
+   "refMin": 15,
+   "refMax": 20,
+   "minAgeMonths": 156,
+   "reviewRequired": false,
+   "boundaryNote": "UCG group 'Over 12 years'. The month limits (156 up to, not including, no maximum) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
+   "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
+   "evidenceStatus": "UCG VALUES - DRAFT",
+   "supplementarySources": [
+    {
+     "org": "Fleming et al.",
+     "title": "Normal ranges of heart rate and respiratory rate in children from birth to 18 years: a systematic review (Lancet 2011)",
+     "url": "https://pubmed.ncbi.nlm.nih.gov/21411136/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "Royal Children's Hospital Melbourne",
+     "title": "Acceptable ranges for physiological variables",
+     "url": "https://www.rch.org.au/clinicalguide/guideline_index/Normal_Ranges_for_Physiological_Variables/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    },
+    {
+     "org": "University of Pennsylvania",
+     "title": "Normal Vital Signs by Age - Paediatric Patients",
+     "url": "https://mss.apps.dental.upenn.edu/pediatric-patients/normal-vital-signs/",
+     "status": "evidence note only; reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ],
+   "ageMappingInterpretation": "software interpretation",
+   "source": "Uganda Clinical Guidelines 2023, printed p. 7 (normal vital signs in children; audited against the UCG PDF by the team) | reference as given in the evidence proposal; not verified by Developer 4",
+   "sourceOrg": "Ministry of Health Uganda",
+   "sourceTitle": "Uganda Clinical Guidelines",
+   "sourcePage": "printed p. 7, normal vital signs in children",
+   "sourceVersion": "2023",
+   "sourceMap": [
+    {
+     "org": "Ministry of Health Uganda",
+     "title": "Uganda Clinical Guidelines",
+     "version": "2023",
+     "page": "printed p. 7, normal vital signs in children",
+     "url": "",
+     "status": "reference as given in the evidence proposal; not verified by Developer 4"
+    }
+   ]
+  }
+ ],
+ "notConfigured": [
+  {
+   "name": "Adult pulse and respiratory rate",
+   "category": "adult vitals",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Neonatal and paediatric blood pressure, including diastolic",
+   "category": "blood pressure",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Adult blood pressure",
+   "category": "blood pressure",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Adult and paediatric BMI",
+   "category": "BMI",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "BMI-for-age growth references",
+   "category": "growth",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Weight-for-age and height-for-age",
+   "category": "growth",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Glucose reference and clinical alert thresholds",
+   "category": "glucose",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Adult and paediatric MUAC (adult MUAC; child MUAC for 60 months and older)",
+   "category": "MUAC",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Pregnancy-specific observations (other than the SpO2 text above)",
+   "category": "pregnancy",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Laboratory reference intervals (laboratory-specific, set by each laboratory)",
+   "category": "laboratory",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Fever rule for neonates and young infants (no source supplied)",
+   "category": "fever",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Fast-breathing and fever thresholds for older children and adults (UCG wording to be configured separately)",
+   "category": "fever / breathing",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
+  {
+   "name": "Diastolic blood pressure for children (UCG p. 7 gives systolic only)",
+   "category": "blood pressure",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  }
+ ]
+}
