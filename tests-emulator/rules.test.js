@@ -1040,6 +1040,17 @@ test("v31 Stage 4 acknowledgement: only a user with treatment.administer or trea
   await assertSucceeds(getDoc(doc(db("nurse"), "pc_reminder_acks", "rack_ev8_dose_due")));     // a nurse reads it (patient.view)
 });
 
+test("v32 evidence import, second device: an import write on an EXISTING id by another ranges.manage user is refused, and an approved range can never be overwritten by an import write", async () => {
+  await seedRR("rr_k1_v1");                                                                // a draft already imported by labMgr
+  await assertFails(setDoc(doc(db("labBoth"), "pc_reference_ranges", "rr_k1_v1"), rr25("labBoth")));   // another person's second import of the same id: createdBy would change
+  await seedRR("rr_k2_v1", { rangeKey: "k2", approvalStatus: "approved", approvedBy: "labLead", selfApproved: false, reviewerCredential: "TEST reviewer" });
+  await assertFails(setDoc(doc(db("labMgr"), "pc_reference_ranges", "rr_k2_v1"), rr25("labMgr", { rangeKey: "k2" })));   // approved: a draft write can not replace it
+  await assertFails(setDoc(doc(db("labBoth"), "pc_reference_ranges", "rr_k2_v1"), rr25("labBoth", { rangeKey: "k2" })));
+  let still;
+  await env.withSecurityRulesDisabled(async c => { still = (await getDoc(doc(c.firestore(), "pc_reference_ranges", "rr_k2_v1"))).data(); });
+  assert.equal(still.approvalStatus, "approved");
+});
+
 // ======================= v27 (Lead): reviewed proposals (all values are fake test values) =======================
 test("v27 review: an approval without the reviewer's credential is refused; a proposal can be REJECTED with a reason (kept, never active); the original proposal and origin cannot be edited", async () => {
   await seedRR("rr_k1_v1", { origin: "evidence_proposal", proposal: { refMin: 1, refMax: 2, source: "TEST source" } });
