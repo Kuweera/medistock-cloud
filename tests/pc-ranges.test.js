@@ -120,7 +120,8 @@ test("subjects are kept apart: another test, another parameter, another subject 
 });
 
 test("vitals use their own fixed units; a range in another unit is not used", () => {
-  assert.deepEqual(Object.keys(PCR.VITALS), ["temperatureC", "bpSys", "bpDia", "pulse", "respRate", "spo2"]);
+  assert.deepEqual(Object.keys(PCR.VITALS), ["temperatureC", "bpSys", "bpDia", "pulse", "respRate", "spo2", "muacCm"]);   // 3e: muacCm added (Lead approved)
+  assert.equal(PCR.VITALS.muacCm.unit, "cm"); assert.deepEqual(PCR.validate(R({ subjectType: "vital", subjectId: "muacCm", unit: "mm", refMin: 1, refMax: 2 })).filter(m => /recorded in cm/.test(m)).length, 1);
   const v = R({ subjectType: "vital", subjectId: "pulse", unit: "/min", refMin: 10, refMax: 20 });
   assert.equal(res([v], { subjectType: "vital", subjectId: "pulse", unit: PCR.VITALS.pulse.unit }).state, "range"); assert.equal(res([R({ subjectType: "vital", subjectId: "pulse", unit: "bpm" })], { subjectType: "vital", subjectId: "pulse", unit: "/min" }).reason, "unit_differs");
 });

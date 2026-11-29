@@ -4,11 +4,14 @@
 /* Test harness (Developer 4): app shell (window.top.MC.api) with an IN-MEMORY Firestore stand-in so the real laboratory.html runs in a browser. NOT real Firebase, NO security rules.
    TEST CONTENT ONLY: names, limits and scale terms below are invented for testing. */
 (function () {
-  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [];
+  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [], UID = new URLSearchParams(location.search).get("uid") || "owner1";
   function put(c, id, d) { store.set(c + "/" + id, JSON.parse(JSON.stringify(d))); }
   var today = new Date(), day = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
   put("shops", F, { businessId: B, name: "Test Clinic", enabledServices: ["patient_care"] });
   put("users", "owner1", { businessId: B, role: "owner", name: "Lab Owner", active: true });
+  /* 3e demonstration users: A imports (ranges.manage only); B reviews (ranges.manage + ranges.approve). Different people. TEST accounts. */
+  put("users", "imp1", { businessId: B, role: "staff", shopId: F, name: "Importer A", active: true, perms: { "ranges.manage": true, "patient.view": true } });
+  put("users", "rev1", { businessId: B, role: "staff", shopId: F, name: "Reviewer B", active: true, perms: { "ranges.manage": true, "ranges.approve": true, "patient.view": true } });
   var base = { businessId: B, facilityId: F, patientId: "p1", patientName: "Test Patient", encounterId: "e1", encounterNo: "V-1", priority: "routine", requestedBy: "doc1", requestedByName: "Dr Test", requestedAt: Date.now() - 600000, requestedDay: day, schemaVersion: 1 };
   function o(id, name, extra) { put("pc_inv_orders", id, Object.assign({ id: id, name: name, status: "requested" }, base, extra)); }
   o("oNum", "TEST number", { resultType: "number", units: "u/L", refMin: 10, refMax: 20, refSource: "Test source", price: 5000, specimen: "Blood", profile: { type: "number", critical: { low: 5, high: 50, values: [], source: "Test limits" } } });
@@ -26,7 +29,8 @@
   put("pc_lab_bills", "oV2", { orderId: "oV2", businessId: B, facilityId: F, status: "part_paid", price: 6000, amountPaid: 1000, amountOutstanding: 5000, amountWaived: 0 });
   put("pc_inv_results", "oV1", { orderId: "oV1", businessId: B, facilityId: F, value: "x", status: "verified" });
   put("pc_inv_results", "oV1b", { orderId: "oV1", businessId: B, facilityId: F, value: "y", status: "unverified", amends: "oV1", correctionReason: "typo" });
-  window.__db = { store: store, writes: writes, all: function (c) { var r = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) r.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return r; },
+  if (window.__seed) window.__seed.forEach(function (e) { store.set(e[0], JSON.parse(JSON.stringify(e[1]))); });   // a device that starts with what another device had
+  window.__db = { dump: function () { return JSON.parse(JSON.stringify(Array.from(store.entries()))); }, store: store, writes: writes, all: function (c) { var r = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) r.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return r; },
     get: function (c, i) { var v = store.get(c + "/" + i); return v ? JSON.parse(JSON.stringify(v)) : null; }, add: function (c, id, d) { put(c, id, d); notifyAll(); } };
   function snapOf(q) {
     var docs = [];
@@ -38,15 +42,15 @@
   function stampV(d) { return JSON.parse(JSON.stringify(d, function (k, v) { return v && v.__ts ? ++clock : v; })); }
   function write(kind, r, d) { var v = stampV(d); if (kind === "update") { if (!store.has(r.path)) throw new Error("missing " + r.path); store.set(r.path, Object.assign(store.get(r.path), v)); } else if (kind === "set" && store.has(r.path) && r.coll === "pc_lab_bills") throw new Error("bill exists"); else store.set(r.path, v); writes.push({ kind: kind, path: r.path, data: v }); }
   var api = {
-    initializeApp: function () { return {}; }, getAuth: function () { return { currentUser: { uid: "owner1" }, signOut: function () { return Promise.resolve(); } }; },
-    onAuthStateChanged: function (a, cb) { setTimeout(function () { cb({ uid: "owner1" }); }, 0); return function () {}; }, getFirestore: function () { return {}; },
+    initializeApp: function () { return {}; }, getAuth: function () { return { currentUser: { uid: UID }, signOut: function () { return Promise.resolve(); } }; },
+    onAuthStateChanged: function (a, cb) { setTimeout(function () { cb({ uid: UID }); }, 0); return function () {}; }, getFirestore: function () { return {}; },
     doc: function (d, c, id) { if (d && d.type === "collection") { c = d.coll; id = "auto_" + Math.random().toString(36).slice(2); } return { type: "document", coll: c, id: id, path: c + "/" + id }; },
     collection: function (d, c) { return { type: "collection", coll: c, wheres: [] }; },
     where: function (f, op, v) { return { f: f, op: op, v: v }; }, limit: function (n) { return { limit: n }; }, orderBy: function () { return {}; },
     query: function (c) { return { type: "query", coll: c.coll, wheres: Array.prototype.slice.call(arguments, 1).filter(function (x) { return x.f; }) }; },
     serverTimestamp: function () { return { __ts: 1 }; },
-    getDoc: function (r) { var has = store.has(r.path), v = has ? JSON.parse(JSON.stringify(store.get(r.path))) : null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return v; } }); },
-    getDocFromCache: function (r) { return api.getDoc(r); }, getDocs: function (q) { return Promise.resolve(snapOf(q)); },
+    getDoc: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" }); var has = store.has(r.path), v = has ? JSON.parse(JSON.stringify(store.get(r.path))) : null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return v; } }); },
+    getDocFromCache: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" }); return api.getDoc(r); }, getDocs: function (q) { return Promise.resolve(snapOf(q)); },
     setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); }, updateDoc: function (r, d) { write("update", r, d); notifyAll(); return Promise.resolve(); },
     onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
     writeBatch: function () { var ops = [], w = {}; w.set = function (r, d) { ops.push(["set", r, d]); return w; }; w.update = function (r, d) { ops.push(["update", r, d]); return w; };
