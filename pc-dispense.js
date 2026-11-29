@@ -541,12 +541,48 @@
   }
   function duplicateText(d) { return d.sameItem ? "same medicine in your stock list" : "matched on: " + d.matched.join(", "); }
 
+  // ---------------------------------------------------------------- receipt text (same layout as the Sales receipt, plus a frequency line per medicine)
+  var RECEIPT_KEEP = "Dispensing does not mean the medicine was given.";
+  var RECEIPT_UNCONFIRMED = "NOT YET CONFIRMED by the server";
+  var RECEIPT_REFUSED = "NOT ACCEPTED by the server - do not rely on this receipt";
+  var FREQ_MISSING = "Frequency: not stated, ask the pharmacist";
+  function receiptNo(requestId) { return "D-" + String(requestId == null ? "" : requestId).slice(0, 6).toUpperCase(); }   // same number the money rows carry
+  function money(n) { return Math.round(Number(n) || 0).toLocaleString("en-US"); }
+  // r = { businessName, branch, address, phone, requestId, when, by, patientName, regNo, state: "confirmed" | "pending" | "refused", refusedReason,
+  //       lines: [{ name, qty, unit, unitPrice, lineTotal, frequency, batches: [{ batchNumber, expiryDate, qty }] }], prescription: { prescribed, dispensed, outstanding } | null,
+  //       bill: { total, paid, balance, method, statusText } | null }
+  // While state is not "confirmed" the text says so at the top AND at the bottom, so a shared, saved or printed copy can never pass for a confirmed one.
+  function receiptText(r) {
+    r = r || {}; var L = [], flag = r.state === "pending" ? RECEIPT_UNCONFIRMED : r.state === "refused" ? RECEIPT_REFUSED + (r.refusedReason ? " (" + r.refusedReason + ")" : "") : "";
+    [r.businessName, r.branch, r.address, r.phone].forEach(function (x) { if (x) L.push(String(x)); });
+    L.push("", "Receipt: " + receiptNo(r.requestId), "Date: " + (r.when || ""), "Dispensed by: " + (r.by || ""), "Patient: " + (r.patientName || "") + (r.regNo ? " (" + r.regNo + ")" : ""));
+    if (flag) L.push("", flag);
+    L.push("---------------------------");
+    (r.lines || []).forEach(function (l) {
+      L.push(String(l.name || ""));
+      L.push("  " + (l.qty != null ? l.qty : "") + " " + (l.unit || "unit") + "(s)" + (l.unitPrice != null ? " x " + money(l.unitPrice) : "") + (l.lineTotal != null ? " = " + money(l.lineTotal) : ""));
+      L.push("  " + (l.frequency ? "Frequency: " + l.frequency : FREQ_MISSING));
+      (l.batches || []).forEach(function (b) { L.push("  Batch " + (b.batchNumber || "none") + (b.expiryDate ? " (exp " + b.expiryDate + ")" : "") + ": " + b.qty); });
+    });
+    L.push("---------------------------");
+    if (r.prescription) L.push("Prescription: " + r.prescription.prescribed + " prescribed, " + r.prescription.dispensed + " dispensed so far, " + r.prescription.outstanding + " outstanding");
+    if (r.bill) {
+      L.push("TOTAL: " + money(r.bill.total), "Paid: " + money(r.bill.paid) + (r.bill.paid > 0 && r.bill.method ? " (" + r.bill.method + ")" : ""), "Balance: " + money(r.bill.balance));
+      L.push("Payment method: " + (r.bill.paid > 0 && r.bill.method ? r.bill.method : "none (nothing paid)"));
+      if (r.bill.statusText) L.push("Payment status: " + r.bill.statusText);
+    } else L.push("TOTAL: not priced on this receipt");
+    L.push("", RECEIPT_KEEP);
+    if (flag) L.push(flag);
+    return L.join("\n");
+  }
+
   var api = { SCHEMA: SCHEMA, PCDError: PCDError, FRIENDLY: FRIENDLY, friendlyError: friendlyError, technicalDetail: technicalDetail, stepRef: stepRef, diagnose: diagnose, isOfflineError: isOfflineError,
     daysUntil: daysUntil, expiryMs: expiryMs, isExpired: isExpired, sellable: sellable, fefoSort: fefoSort, summarise: summarise, planFefo: planFefo, planManual: planManual,
     statusFor: statusFor, doseText: doseText, qtyState: qtyState, queueGroup: queueGroup, newRequestId: newRequestId, lineId: lineId, localDay: localDay, r4: r4,
     runDispense: runDispense, Queue: Queue, syncQueue: syncQueue, buildReport: buildReport, deviceQueued: deviceQueued, reservedByDrug: reservedByDrug, reservedByOrder: reservedByOrder,
     consumableRequest: consumableRequest, isConsumableItem: isConsumableItem, stockLine: stockLine,
     closeVisitWrites: closeVisitWrites, takeHomeVisit: takeHomeVisit,
-    INGREDIENT_IGNORE: INGREDIENT_IGNORE, ingredientWords: ingredientWords, duplicateOrders: duplicateOrders, duplicateText: duplicateText };
+    INGREDIENT_IGNORE: INGREDIENT_IGNORE, ingredientWords: ingredientWords, duplicateOrders: duplicateOrders, duplicateText: duplicateText,
+    receiptText: receiptText, receiptNo: receiptNo, RECEIPT_KEEP: RECEIPT_KEEP, RECEIPT_UNCONFIRMED: RECEIPT_UNCONFIRMED, RECEIPT_REFUSED: RECEIPT_REFUSED, FREQ_MISSING: FREQ_MISSING };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCD = api;
 })(typeof window !== "undefined" ? window : this);

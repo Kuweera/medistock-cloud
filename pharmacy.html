@@ -905,25 +905,38 @@
     card.innerHTML = h + '<datalist id="drugList">' + drugs.map(d => '<option value="' + esc(d.name) + '">').join("") + "</datalist>";
   }
 
+  // ---------------------------------------------------------------- receipt (text built by PCD.receiptText; same layout as the Sales receipt)
+  let bizDoc = null, bizTried = false;
+  function loadBusiness() {   // business name and phone for the receipt header, read once; a permission refusal is not retried
+    if (bizDoc || bizTried || !businessId) return; bizTried = true;
+    getDoc(doc(db, "businesses", businessId)).then(s => { if (s.exists()) bizDoc = s.data(); }).catch(e => { if (!e || e.code !== "permission-denied") bizTried = false; });
+  }
+  function freqOf(o) { try { return o && o.scheduleType ? String(PCS.describe(o) || "") : ""; } catch (e) { return ""; } }   // frequency exactly as the order states it
   function recordText(rec) {
-    // rec: { requestId, lines:[{batchNumber,expiryDate,qty}], qty, unit, drugName, patientName, regNo, dose, instructions, when, by, total, dispensedTo, outstanding, pending }
-    const L = ["DISPENSING RECORD" + (rec.pending ? " — PENDING SYNC (stock not yet deducted)" : ""), (facility && facility.name) || "", "Ref: " + String(rec.requestId).slice(0, 8).toUpperCase(), "Date: " + rec.when, "",
-      "Patient: " + rec.patientName + (rec.regNo ? " (" + rec.regNo + ")" : ""), "Medicine: " + rec.drugName + (rec.formulation ? " · " + rec.formulation : "") + (rec.strength ? " · " + rec.strength : "")];
-    if (rec.dose) L.push("Dose: " + rec.dose); if (rec.instructions) L.push("Instructions: " + rec.instructions);
-    L.push("Quantity dispensed: " + rec.qty + " " + rec.unit + "(s)");
-    (rec.lines || []).forEach(l => L.push("  Batch " + (l.batchNumber || "none") + (l.expiryDate ? " (exp " + l.expiryDate + ")" : "") + ": " + l.qty));
-    if (rec.total != null) L.push("Prescription: " + rec.total + " prescribed · " + rec.dispensedTo + " dispensed so far · " + rec.outstanding + " outstanding");
-    if (rec.bill) { L.push("Price per " + rec.unit + ": " + fmtMoney(rec.bill.unitPrice), "Total value: " + fmtMoney(rec.bill.total), "Amount paid: " + fmtMoney(rec.bill.paid) + (rec.bill.paid > 0 && rec.bill.method ? " (" + rec.bill.method + ")" : ""), "Outstanding (credit): " + fmtMoney(rec.bill.outstanding), "Payment status: " + (PCX.PAY_LABEL[rec.bill.status] || rec.bill.status)); }
-    L.push("Dispensed by: " + rec.by, "", "Dispensing does not mean the medicine was given to the patient. The nurse records administration separately.");
-    return L.join("\n");
+    // rec: { requestId, lines:[{batchNumber,expiryDate,qty}], qty, unit, drugName, patientName, regNo, frequency, when, by, total, dispensedTo, outstanding, pending, refused, bill }
+    const b = rec.bill;
+    return PCD.receiptText({ businessName: (bizDoc && bizDoc.name) || "", branch: (facility && facility.name) || "", address: (facility && facility.location) || "", phone: (bizDoc && bizDoc.phone) || (facility && facility.phone) || "",
+      requestId: rec.requestId, when: rec.when, by: rec.by, patientName: rec.patientName, regNo: rec.regNo, state: rec.refused ? "refused" : rec.pending ? "pending" : "confirmed", refusedReason: rec.refusedReason || "",
+      lines: [{ name: rec.drugName + (rec.formulation ? " · " + rec.formulation : "") + (rec.strength ? " · " + rec.strength : ""), qty: rec.qty, unit: rec.unit, unitPrice: b ? b.unitPrice : null, lineTotal: b ? b.total : null, frequency: rec.frequency || "",
+        batches: (rec.lines || []).map(l => ({ batchNumber: l.batchNumber, expiryDate: l.expiryDate, qty: l.qty })) }],
+      prescription: rec.total != null ? { prescribed: rec.total, dispensed: rec.dispensedTo, outstanding: rec.outstanding } : null,
+      bill: b ? { total: b.total, paid: b.paid, balance: b.outstanding, method: b.method, statusText: PCX.PAY_LABEL[b.status] || b.status || "" } : null });
+  }
+  const RECEIPT_BTNS = '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button type="button" class="btn-small btn-secondary" data-act="rshare">Share</button><button type="button" class="btn-small btn-secondary" data-act="rtext">Download text</button><button type="button" class="btn-small btn-secondary" data-act="rpdf">Save PDF</button><button type="button" class="btn-small btn-secondary" data-act="rprint">Print</button></div>';
+  async function receiptAction(a, text, no) {
+    const title = "Receipt " + no, file = "Receipt-" + no;
+    if (a === "rshare") window.top.mcShareText(text, title);
+    else if (a === "rtext") alert(await window.top.mcSaveText(file + ".txt", text, "text/plain"));
+    else if (a === "rpdf") alert(await window.top.mcSavePdf(file, text, "Receipt"));
+    else if (a === "rprint") window.top.mcPrintText(text, title);
   }
   function renderResult(card) {
     const R = D.result;
     card.innerHTML = '<h2>' + (R.pending ? "Saved on this phone — PENDING SYNC" : R.duplicate ? "Already recorded" : "Dispensed and confirmed") + "</h2>" +
       (R.pending ? '<div class="warn-box">The server has <b>not</b> confirmed this yet, so stock has <b>not</b> been reduced. It will be sent automatically when this phone is online. If the stock has gone in the meantime, you will be told here.</div>'
         : R.duplicate ? '<div class="info-box">This dispensing was already confirmed earlier. Nothing was taken off stock a second time.</div>' : '<div class="info-box">Confirmed by the server. Stock has been reduced.</div>') +
-      '<div class="recordtext">' + esc(R.text) + "</div>" +
-      '<div class="row" style="margin-top:10px"><button type="button" class="btn-small btn-secondary" data-act="share">Share / copy</button><button type="button" class="btn-small btn-secondary" data-act="print">Print</button></div>' +
+      (R.pending ? '<div style="color:var(--warn);font-weight:700;margin-bottom:6px">⏳ not synced yet</div>' : "") +
+      '<div class="recordtext">' + esc(R.text) + "</div>" + RECEIPT_BTNS +
       '<button type="button" class="btn-primary" data-act="close">Done</button>';
   }
 
@@ -954,14 +967,14 @@
   function makeRecord(params, lines, extra) {
     const i = info(D.row), dr = D.drug;
     return Object.assign({ requestId: params.requestId, lines: lines, qty: params.qty, unit: dr.baseUnit || "unit", drugName: dr.name, patientName: i.patientName, regNo: regNos[i.patientId] || "", formulation: i.formulation, strength: i.strength,
-      dose: i.dose + (i.route ? " · " + i.route : ""), instructions: i.instructions, when: fmtWhen(params.clientAt), by: myName || "operator" }, extra || {});
+      dose: i.dose + (i.route ? " · " + i.route : ""), instructions: i.instructions, frequency: freqOf(D.order), when: fmtWhen(params.clientAt), by: myName || "operator" }, extra || {});
   }
   function withTimeout(p, ms) { return new Promise((res, rej) => { const t = setTimeout(() => { const e = new Error("timed out"); e.code = "unavailable"; rej(e); }, ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); }); }
   function queueIt(params, st, lines) {
     const rec = makeRecord(params, lines, { pending: true, bill: (() => { const m = money(); return m.total > 0 ? { unitPrice: m.unitPrice, total: m.total, paid: m.paid, outstanding: m.outstanding, status: m.status, method: m.paid > 0 ? D.method : "" } : null; })() });
     const okSaved = queue.add({ requestId: params.requestId, createdAt: Date.now(), summary: { patientName: rec.patientName, drugName: rec.drugName, qty: params.qty, unit: rec.unit }, params: params });
     if (!okSaved) { D.msg = "This could not be saved on the phone (storage is full or blocked). Nothing was dispensed in the system. Try again when you are online."; D.msgClass = "err"; D.busy = false; renderAct(); return; }
-    D.result = { pending: true, text: recordText(rec) }; D.busy = false; ok("Saved on this phone as PENDING SYNC. The server has not confirmed it and stock has not been reduced yet."); renderAct(); renderSync(); renderList();
+    D.result = { pending: true, text: recordText(rec), no: PCD.receiptNo(rec.requestId) }; D.busy = false; ok("Saved on this phone as PENDING SYNC. The server has not confirmed it and stock has not been reduced yet."); renderAct(); renderSync(); renderList();
   }
   async function doConfirm() {
     if (!D || D.busy) return;
@@ -981,7 +994,7 @@
     try {
       const out = await withTimeout(PCD.runDispense(tools, Object.assign({}, params, { hook: mny.total > 0 ? PCX.financeHook(tools, params.finance) : null, candidateBatchIds: D.batches.map(b => b.id), asOf: new Date(), source: "online" })), 25000);
       const rec = makeRecord(params, out.lines || pl.allocations, { total: out.duplicate ? null : st.prescribed, dispensedTo: out.duplicate ? null : PCD.r4(st.dispensed + params.qty), outstanding: out.duplicate ? null : out.outstanding, bill: mny.total > 0 ? { unitPrice: mny.unitPrice, total: mny.total, paid: mny.paid, outstanding: mny.outstanding, status: mny.status, method: mny.paid > 0 ? D.method : "" } : null });
-      D.result = { duplicate: !!out.duplicate, text: recordText(rec) }; D.busy = false; D.requestId = PCD.newRequestId(); renderAct(); renderList();
+      D.result = { duplicate: !!out.duplicate, text: recordText(rec), no: PCD.receiptNo(rec.requestId) }; D.busy = false; D.requestId = PCD.newRequestId(); renderAct(); renderList();
       ok("Dispensing confirmed by the server.");
     } catch (err) {
       D.busy = false;
@@ -1099,13 +1112,17 @@
   }
   function showRecord(key) {
     const g = groupRecords(hRecords).find(x => x.key === key); if (!g) return;
-    const f = g.f, rx = rxOf(f.prescriptionId);
-    const rec = { requestId: g.key, lines: g.lines.map(l => ({ batchNumber: l.batchNumber, expiryDate: l.expiryDate, qty: l.qtyDispensed })), qty: g.qty, unit: f.qtyUnit || "unit", drugName: f.drugName, patientName: f.patientName, regNo: regNos[f.patientId] || "", dose: "", instructions: "", when: fmtWhen(g.at), by: f.dispensedByName || f.dispensedBy,
+    const f = g.f, rx = rxOf(f.prescriptionId), ord = orders.get(f.prescriptionId) || stoppedOrders.get(f.prescriptionId) || null; loadBusiness();
+    const rec = { requestId: g.key, lines: g.lines.map(l => ({ batchNumber: l.batchNumber, expiryDate: l.expiryDate, qty: l.qtyDispensed })), qty: g.qty, unit: f.qtyUnit || "unit", drugName: f.drugName, patientName: f.patientName, regNo: regNos[f.patientId] || "", frequency: freqOf(ord), when: fmtWhen(g.at), by: f.dispensedByName || f.dispensedBy,
       total: rx ? rx.qtyPrescribed : null, dispensedTo: rx ? rx.qtyDispensed : null, outstanding: rx ? rx.qtyOutstanding : null };
-    const card = $("recCard"); card.classList.remove("hidden");
-    card.innerHTML = '<h2>Dispensing record</h2><div class="recordtext">' + esc(recordText(rec)) + '</div><div class="row" style="margin-top:10px"><button type="button" class="btn-small btn-secondary" data-act="hshare">Share / copy</button><button type="button" class="btn-small btn-secondary" data-act="hprint">Print</button></div><button type="button" class="btn-small btn-secondary" data-act="hclose" style="margin-top:8px;width:100%">Close</button>';
-    card._text = recordText(rec); card.scrollIntoView({ behavior: "smooth", block: "start" });
-    getDoc(doc(db, "pc_patient_facility_links", f.patientId + "_" + facilityId)).then(s => { if (s.exists()) { regNos[f.patientId] = s.data().localRegNo || ""; if (!card.classList.contains("hidden")) { rec.regNo = regNos[f.patientId]; card._text = recordText(rec); card.querySelector(".recordtext").textContent = card._text; } } }).catch(() => {});
+    const card = $("recCard"); card.classList.remove("hidden"); card._no = PCD.receiptNo(g.key);
+    const paint = () => { card._text = recordText(rec); const t = card.querySelector(".recordtext"); if (t) t.textContent = card._text; };
+    card.innerHTML = '<h2>Receipt ' + esc(card._no) + '</h2><div class="recordtext"></div>' + RECEIPT_BTNS + '<button type="button" class="btn-small btn-secondary" data-act="hclose" style="margin-top:10px;width:100%">Close</button>';
+    paint(); card.scrollIntoView({ behavior: "smooth", block: "start" });
+    getDoc(doc(db, "pc_patient_facility_links", f.patientId + "_" + facilityId)).then(s => { if (s.exists()) { regNos[f.patientId] = s.data().localRegNo || ""; rec.regNo = regNos[f.patientId]; paint(); } }).catch(() => {});
+    // the money of this dispensing (one dispense_bills document per request); without it (offline with nothing saved, or no permission) the receipt says "not priced on this receipt"
+    getDoc(doc(db, "dispense_bills", g.key)).then(s => { if (s.exists()) { const x = s.data(); rec.bill = { unitPrice: x.unitPrice, total: x.total, paid: x.amountPaid, outstanding: x.amountOutstanding, status: x.paymentStatus, method: x.paymentMethod || "" }; paint(); } }).catch(() => {});
+    setTimeout(paint, 600);   // the business header may arrive a moment later
   }
 
   // ---------------------------------------------------------------- reports
@@ -1144,7 +1161,7 @@
   function begin() {
     if (!facility || !(Array.isArray(facility.enabledServices) && facility.enabledServices.indexOf("patient_care") >= 0)) { showGate("Patient Care is not switched on for " + esc(facility ? facility.name : "this shop") + "."); return; }
     if (!can("dispense.view")) { showGate("You do not have Pharmacy access yet. Ask the owner to give you the Dispense permission in Users."); return; }
-    $("shopIndicator").textContent = "Pharmacy · " + facility.name;
+    $("shopIndicator").textContent = "Pharmacy · " + facility.name; loadBusiness();
     $("gateCard").classList.add("hidden"); $("mainArea").classList.remove("hidden");
     $("tabReports").classList.toggle("hidden", !can("dispense.report"));
     $("cnBar").classList.toggle("hidden", !can("treatment.prescribe"));   // Stage C: only users who may prescribe can request a consumable
@@ -1203,8 +1220,7 @@
   $("recCard").addEventListener("click", e => {
     const b = e.target.closest("[data-act]"); if (!b) return; const card = $("recCard");
     if (b.dataset.act === "hclose") card.classList.add("hidden");
-    else if (b.dataset.act === "hshare") window.top.mcShareText(card._text, "Dispensing record");
-    else if (b.dataset.act === "hprint") window.top.mcPrintText(card._text, "Dispensing record");
+    else if (/^r(share|text|pdf|print)$/.test(b.dataset.act)) receiptAction(b.dataset.act, card._text, card._no);
   });
   $("actCard").addEventListener("input", e => {
     if (!D) return; const t = e.target;
@@ -1239,8 +1255,7 @@
     else if (a === "pickdrug") { D.drugId = b.dataset.d; D.medOk = false; D.qty = ""; D.picks = {}; loadDrug(); renderAct(); }
     else if (a === "manual") { const p = plan(stockState()); D.picks = {}; p.allocations.forEach(x => { D.picks[x.batchId] = x.qty; }); D.mode = "manual"; renderAct(); }
     else if (a === "auto") { D.mode = "fefo"; D.picks = {}; renderAct(); }
-    else if (a === "share") window.top.mcShareText(D.result.text, "Dispensing record");
-    else if (a === "print") window.top.mcPrintText(D.result.text, "Dispensing record");
+    else if (/^r(share|text|pdf|print)$/.test(a) && D.result) receiptAction(a, D.result.text, D.result.no);
   });
 
   onAuthStateChanged(auth, async (user) => {
