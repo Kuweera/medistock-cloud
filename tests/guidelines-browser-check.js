@@ -55,7 +55,7 @@ const URL = "http://localhost:8765/tests/guidelines-harness.html";
     // new entry through the steps
     await f.locator("#addBtn").click(); await f.locator("#f_title").fill("TEST new entry"); await f.locator("#f_category").selectOption("wound"); await f.locator("#f_symptoms").fill("test bleed, test cut");
     await f.locator('#edCard [data-act="next"]').click();
-    for (const [k, v] of [["sourceTitle", "Test Guideline"], ["sourceOrg", "Test Org"], ["sourceEdition", "2024"], ["sourceRef", "p. 9"], ["jurisdiction", "Uganda"], ["effectiveDate", "2026-06-01"], ["reviewDate", "2028-06-01"]]) await f.locator("#f_" + k).fill(v);
+    for (const [k, v] of [["sourceTitle", "Test Guideline"], ["sourceOrg", "Test Org"], ["sourceEdition", "2024"], ["sourceRef", "p. 9"], ["jurisdiction", "Uganda"], ["publicationDate", "2024"], ["effectiveDate", "2026-06-01"], ["reviewDate", "2028-06-01"]]) await f.locator("#f_" + k).fill(v);
     await f.locator('#edCard [data-act="next"]').click(); await f.locator("#f_aQuestions").fill("- TEST q one\n- TEST q two"); await f.locator("#f_wDanger").fill("TEST danger");
     await f.locator('#edCard [data-act="next"]').click(); assert.match(await f.locator("#edCard").innerText(), /Everything needed for approval is filled in/);
     await page.screenshot({ path: OUT + "/g2-editor-desktop.png" });

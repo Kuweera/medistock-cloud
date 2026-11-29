@@ -4,14 +4,16 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("fs"), path = require("path"), FX = path.join(__dirname, "fixtures");
+const SW_VERSION = (fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8").match(/VERSION\s*=\s*"(mc-v\d+)"/) || [])[1];   // read from the real sw.js: never hard-code a cache version
+if (!SW_VERSION) throw new Error("could not read the cache version from sw.js");
 (async () => {
   const browser = await chromium.launch(), ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "allow" }), page = await ctx.newPage(), errors = [], results = [];
   const ok = (n) => { results.push(n); console.log("ok - " + n); };
   page.on("pageerror", (e) => errors.push(String(e))); page.on("dialog", (d) => d.accept());
   await page.goto("http://localhost:8765/tests/guidelines-harness.html?as=owner");
   await page.evaluate(async () => { const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })); return reg.scope; });
-  assert.equal(await page.evaluate(() => !!navigator.serviceWorker.controller), true); ok("the real sw.js (mc-v31) is registered and controls the page");
-  assert.ok((await page.evaluate(() => caches.keys())).includes("mc-v31"));
+  assert.equal(await page.evaluate(() => !!navigator.serviceWorker.controller), true); ok("the real sw.js (" + SW_VERSION + ") is registered and controls the page");
+  assert.ok((await page.evaluate(() => caches.keys())).includes(SW_VERSION));
   // the harness loaded guidelines.html in an iframe before the SW took control; reload so the iframe, its workers and its scripts go through the service worker
   await page.reload(); const f = page.frameLocator("#f"); await f.locator("#mainArea:not(.hidden)").waitFor(); await f.locator("#tabImport").click(); await f.locator("#docFile").waitFor();
   for (const t of ["pdf", "docx", "xlsx", "ocr"]) { await f.locator('[data-tool="' + t + '"]').click(); await f.locator("#docToolMsg", { hasText: /Saved for offline use/ }).waitFor({ timeout: 60000 }); }

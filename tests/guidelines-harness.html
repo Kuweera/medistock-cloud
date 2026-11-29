@@ -14,7 +14,7 @@
   var uid = as === "viewer" ? "viewer1" : as === "manager" ? "mgr1" : "owner1";
   function g(id, key, v, st, extra) { return Object.assign({ id: id, guidelineKey: key, version: v, approvalStatus: st, businessId: B, facilityId: F, scope: "national", category: "respiratory", title: "TEST topic " + key, symptoms: ["test cough"], aliases: [], investigations: ["Test investigation X"],
     treatment: "TEST TEXT ONLY — not clinical content.", assessment: { questions: ["TEST question?"], history: [], document: [], examination: [] }, warningSigns: { danger: ["TEST danger sign"], urgent: [], referral: [] }, investigationNotes: [], precautions: [], followUp: [], referralAdvice: [],
-    sectionRefs: { assessment: "", warnings: "p. 2", investigations: "", management: "" }, sourceTitle: "Test Guideline", sourceOrg: "Test Org", sourceEdition: "2023", sourceRef: "p. 1", jurisdiction: "Uganda", source: "Test Guideline (2023) — Test Org — p. 1 — Uganda",
+    sectionRefs: { assessment: "", warnings: "p. 2", investigations: "", management: "" }, sourceTitle: "Test Guideline", sourceOrg: "Test Org", publicationDate: "2023", sourceEdition: "2023", sourceRef: "p. 1", jurisdiction: "Uganda", source: "Test Guideline (2023) — Test Org — p. 1 — Uganda",
     enteredDate: "2026-01-01", effectiveDate: "2026-01-01", reviewDate: "2027-01-01", createdBy: "owner1", schemaVersion: 1 }, extra || {}); }
   put("guidelines", "gl_a_v1", g("gl_a_v1", "a", 1, "superseded", { approvedByName: "Owner One", supersededBy: "gl_a_v2" }));
   put("guidelines", "gl_a_v2", g("gl_a_v2", "a", 2, "approved", { title: "TEST topic alpha", approvedByName: "Owner One", supersedes: "gl_a_v1", symptoms: ["test cough", "test fever"] }));
