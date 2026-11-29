@@ -79,14 +79,14 @@ const P = (o) => Object.assign({ kind: "range", key: "tp1", version: 1, subjectT
 test("importer: drafts only, origin evidence_proposal, original values kept in proposal, deterministic ids", () => {
   const r = PCA.planImport(FILE([P({}), P({ kind: "alert_rule", key: "tp2", subjectType: "vital", subjectId: "pulse", unit: "/min", allAges: true, ruleType: "emergency", operator: "lt", value: 1, message: "TEST msg", reviewRequired: true })]), ctx(), new Set());
   assert.equal(r.ok, true); assert.deepEqual(r.counts, { create: 2, skip_exists: 0, invalid: 0 }); const [a, b] = r.items;
-  assert.equal(a.id, "rr_tp1_v1"); assert.equal(a.coll, "pc_reference_ranges"); assert.equal(a.data.approvalStatus, "draft"); assert.equal(a.data.origin, "evidence_proposal"); assert.equal(a.data.proposal.refMin, 1); assert.equal(a.data.proposal.source, "TEST source"); assert.equal(a.data.proposal.reviewRequired, false); assert.equal("kind" in a.data.proposal, false);
-  assert.equal(b.id, "ar_tp2_v1"); assert.equal(b.coll, "pc_alert_rules"); assert.equal(b.data.level, "critical"); assert.equal(b.data.requiresAck, true); assert.equal(PCA.needsDecision(b.data), true); assert.equal(PCA.needsDecision(a.data), false);
+  const T = PCA.facilityTag(ctx().facilityId); assert.equal(a.id, "rr_" + T + "_tp1_v1"); assert.equal(a.data.rangeKey, T + "_tp1"); assert.equal(a.data.proposal.key, "tp1", "the file's own key is kept in the proposal"); assert.equal(a.coll, "pc_reference_ranges"); assert.equal(a.data.approvalStatus, "draft"); assert.equal(a.data.origin, "evidence_proposal"); assert.equal(a.data.proposal.refMin, 1); assert.equal(a.data.proposal.source, "TEST source"); assert.equal(a.data.proposal.reviewRequired, false); assert.equal("kind" in a.data.proposal, false);
+  assert.equal(b.id, "ar_" + T + "_tp2_v1"); assert.equal(b.coll, "pc_alert_rules"); assert.equal(b.data.level, "critical"); assert.equal(b.data.requiresAck, true); assert.equal(PCA.needsDecision(b.data), true); assert.equal(PCA.needsDecision(a.data), false);
   r.items.forEach(it => { assert.equal(it.data.approvalStatus, "draft"); assert.equal(it.data.createdBy, "u1"); assert.deepEqual(noBad(it.data), []); assert.equal("approvedBy" in it.data, false); });
 });
 test("importer: an id that already exists in ANY status is skipped, never overwritten; the same file twice creates nothing the second time", () => {
-  const f = FILE([P({}), P({ key: "tp3" })]); const r = PCA.planImport(f, ctx(), new Set(["pc_reference_ranges/rr_tp1_v1"]));
+  const f = FILE([P({}), P({ key: "tp3" })]); const r = PCA.planImport(f, ctx(), new Set(["pc_reference_ranges/rr_" + PCA.facilityTag(ctx().facilityId) + "_tp1_v1"]));
   assert.deepEqual(r.counts, { create: 1, skip_exists: 1, invalid: 0 }); assert.equal(r.items[0].status, "skip_exists"); assert.equal(r.items[0].data, null);
-  const again = PCA.planImport(f, ctx(), new Set(["pc_reference_ranges/rr_tp1_v1", "pc_reference_ranges/rr_tp3_v1"])); assert.deepEqual(again.counts, { create: 0, skip_exists: 2, invalid: 0 });
+  const again = PCA.planImport(f, ctx(), new Set(["pc_reference_ranges/rr_" + PCA.facilityTag(ctx().facilityId) + "_tp1_v1", "pc_reference_ranges/rr_" + PCA.facilityTag(ctx().facilityId) + "_tp3_v1"])); assert.deepEqual(again.counts, { create: 0, skip_exists: 2, invalid: 0 });
   assert.equal(PCA.planImport(FILE([P({}), P({})]), ctx(), new Set()).items[1].status, "invalid", "a key and version twice in one file");
 });
 test("importer: approval fields, bad data and bad files are refused with a clear reason; nothing is guessed", () => {
@@ -105,4 +105,17 @@ test("display helpers: no invented text, links open only for http(s), flags and 
   assert.equal(PCA.ruleText({ ruleType: "alert", operator: "gt", value: 5, unit: "/min" }), "Alert: above 5 /min"); assert.match(PCA.ruleText({ ruleType: "screening", operator: "range", min: 3, max: 9, unit: "x" }), /3 up to \(not including\) 9 x/);
   assert.equal(PCA.contextLine({ minAgeMonths: 12, maxAgeMonths: 60, sex: "female", pregnancy: "pregnant", lactation: "lactating", requireFlags: ["flag_a"], setting: "TEST ward" }), "age 12 to under 60 months · female · pregnant · lactating · TEST ward · flag a present");
   assert.equal(PCA.contextLine({ allAges: true }), "all ages"); assert.equal(PCA.contextLine({}), "age not limited"); assert.equal(PCA.origin({ origin: "evidence_proposal" }), "Imported research proposal");
+});
+
+test("importer: ids are per FACILITY (the bug of two facilities importing the same file), stable for one facility, and the key limit leaves room for the tag", () => {
+  const f = FILE([P({}), P({ kind: "alert_rule", key: "tp2", subjectType: "vital", subjectId: "pulse", unit: "/min", allAges: true, ruleType: "alert", operator: "lt", value: 1, message: "TEST msg" })]);
+  const A = PCA.planImport(f, Object.assign(ctx(), { facilityId: "facA" }), new Set()), A2 = PCA.planImport(f, Object.assign(ctx(), { facilityId: "facA" }), new Set()), B = PCA.planImport(f, Object.assign(ctx(), { facilityId: "facB" }), new Set());
+  assert.deepEqual(A.items.map(i => i.id), A2.items.map(i => i.id), "the same facility always gets the same ids, so a repeat import creates nothing");
+  assert.equal(A.items.some(a => B.items.some(b => a.id === b.id)), false, "two facilities importing the same file never share an id");
+  assert.notEqual(PCA.facilityTag("facA"), PCA.facilityTag("faca"), "capitals are not folded together");
+  assert.match(PCA.facilityTag("aB3dE5fG7hI9jK1lM3nO"), /^f[a-z0-9]{11}$/);
+  A.items.forEach(i => assert.match(i.data.rangeKey || i.data.ruleKey, /^[a-z0-9][a-z0-9_]{1,59}$/));
+  const long = PCA.planImport(FILE([P({ key: "k".repeat(PCA.IMPORT_KEY_MAX) }), P({ key: "k".repeat(PCA.IMPORT_KEY_MAX + 1) })]), ctx(), new Set());
+  assert.equal(long.items[0].status, "create"); assert.equal((long.items[0].data.rangeKey).length, 12 + 1 + PCA.IMPORT_KEY_MAX); assert.equal(long.items[1].status, "invalid"); assert.match(long.items[1].errors[0], /facility tag is added/);
+  assert.match(PCA.planImport(f, { businessId: "b", uid: "u" }, new Set()).fileErrors[0], /No facility is selected/);
 });

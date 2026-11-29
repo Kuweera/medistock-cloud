@@ -45,16 +45,18 @@ const OUT = process.argv[2] || ".";
     ar = await db("all", "pc_alert_rules"); assert.equal(ar[0].approvalStatus, "rejected"); assert.equal(ar[0].rejectedReason, "TEST rejection"); assert.equal(ar[0].rejectedBy, "owner1");
     await f.locator("#kRange").click();
     // 6. importer: drafts only; an existing id is skipped; approval fields refused; re-import creates nothing
+    const TAG = require("../pc-ranges-admin.js").facilityTag("shop1");   // imported ids carry a per-facility tag
+    await db("add", "pc_reference_ranges", "rr_" + TAG + "_tpexist_v1", { businessId: "biz1", facilityId: "shop1", approvalStatus: "approved", origin: "custom", rangeKey: TAG + "_tpexist", version: 1, subjectType: "vital", subjectId: "pulse", unit: "/min", allAges: true, refMin: 1, refMax: 2, source: "TEST existing" }); await wait(300);
     const file = JSON.stringify({ format: "medistock-range-proposals", formatVersion: 1, proposals: [
       { kind: "range", key: "tpimp1", version: 1, subjectType: "lab_test", subjectId: "c1", unit: "tu", refMin: 1, refMax: 2, source: "TEST src", reviewRequired: true, sourceUrl: "javascript:alert(1)" },
-      { kind: "range", key: d1.rangeKey, version: 1, subjectType: "vital", subjectId: "pulse", unit: "/min", allAges: true, refMin: 1, refMax: 2, source: "TEST src" },
+      { kind: "range", key: "tpexist", version: 1, subjectType: "vital", subjectId: "pulse", unit: "/min", allAges: true, refMin: 1, refMax: 2, source: "TEST src" },
       { kind: "range", key: "tpimp3", version: 1, subjectType: "lab_test", subjectId: "c1", unit: "tu", refMin: 1, refMax: 2, source: "TEST src", approvalStatus: "approved" } ] });
     await f.locator("#rFile").setInputFiles({ name: "p.json", mimeType: "application/json", buffer: Buffer.from(file) }); await wait(600);
     const t = await f.locator("#rImpBody").innerText(); assert.match(t, /Will be created as a draft/); assert.match(t, /Already exists/); assert.match(t, /Drafts only/); assert.match(await f.locator("#rImpGo").innerText(), /Create 1 draft/);
-    await f.locator("#rImpGo").click(); await wait(500); rr = await db("all", "pc_reference_ranges"); assert.equal(rr.length, 4); const im = rr.find(x => x._id === "rr_tpimp1_v1"); assert.equal(im.approvalStatus, "draft"); assert.equal(im.origin, "evidence_proposal"); assert.equal(im.proposal.reviewRequired, true); assert.equal("approvedBy" in im, false);
+    await f.locator("#rImpGo").click(); await wait(500); rr = await db("all", "pc_reference_ranges"); assert.equal(rr.length, 5); const im = rr.find(x => x._id === "rr_" + TAG + "_tpimp1_v1"); assert.equal(im.approvalStatus, "draft"); assert.equal(im.origin, "evidence_proposal"); assert.equal(im.proposal.reviewRequired, true); assert.equal("approvedBy" in im, false);
     const body = await f.locator("#rList").innerText(); assert.match(body, /Clinician decision needed/); assert.match(body, /Imported research proposal/); assert.equal(await f.locator("a[href^='javascript']").count(), 0, "an unsafe link is never made clickable");
     await f.locator("#rFile").setInputFiles({ name: "p.json", mimeType: "application/json", buffer: Buffer.from(file) }); await wait(600); assert.equal(await f.locator("#rImpGo").isVisible(), false, "a second import offers nothing to create"); await f.locator("#rImpCancel").click();
-    assert.equal((await db("all", "pc_reference_ranges")).length, 4);
+    assert.equal((await db("all", "pc_reference_ranges")).length, 5);
     // 7. audit records exist for the important actions; the Tests tab still works; no sideways scrolling
     const au = (await db("all", "pc_audit_logs")).map(x => x.action); for (const a of ["range.create", "range.edit", "range.approve", "range.supersede", "rule.create", "rule.reject", "ranges.import"]) assert.ok(au.includes(a), "audit: " + a);
     await f.locator("#tabTests").click(); await wait(); assert.equal(await f.locator("#testsArea").isVisible(), true); await f.locator("#tabRanges").click();

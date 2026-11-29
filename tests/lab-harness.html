@@ -4,7 +4,7 @@
 /* Test harness (Developer 4): app shell (window.top.MC.api) with an IN-MEMORY Firestore stand-in so the real laboratory.html runs in a browser. NOT real Firebase, NO security rules.
    TEST CONTENT ONLY: names, limits and scale terms below are invented for testing. */
 (function () {
-  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [], UID = new URLSearchParams(location.search).get("uid") || "owner1";
+  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [], UID = new URLSearchParams(location.search).get("uid") || "owner1", RULES = new URLSearchParams(location.search).get("rules") === "v30" ? "v30" : "v31";   // ?rules=v30 mirrors the OLD read rule (see getDoc)
   function put(c, id, d) { store.set(c + "/" + id, JSON.parse(JSON.stringify(d))); }
   var today = new Date(), day = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
   put("shops", F, { businessId: B, name: "Test Clinic", enabledServices: ["patient_care"] });
@@ -41,6 +41,8 @@
   function notifyAll() { listeners.forEach(function (l) { setTimeout(function () { l.next(snapOf(l.q)); }, 0); }); }
   function stampV(d) { return JSON.parse(JSON.stringify(d, function (k, v) { return v && v.__ts ? ++clock : v; })); }
   function write(kind, r, d) { var v = stampV(d); if (kind === "update") { if (!store.has(r.path)) throw new Error("missing " + r.path); store.set(r.path, Object.assign(store.get(r.path), v)); } else if (kind === "set" && store.has(r.path) && r.coll === "pc_lab_bills") throw new Error("bill exists"); else store.set(r.path, v); writes.push({ kind: kind, path: r.path, data: v }); }
+  var held = [];
+  window.__releaseCommits = function (accept) { var h = held; held = []; h.forEach(function (x) { if (accept) x.res(); else { x.before.forEach(function (b) { if (b[1] === undefined) store.delete(b[0]); else store.set(b[0], b[1]); }); notifyAll(); x.rej({ code: "permission-denied" }); } }); };   // the SERVER answers; a refused write disappears from the device
   var api = {
     initializeApp: function () { return {}; }, getAuth: function () { return { currentUser: { uid: UID }, signOut: function () { return Promise.resolve(); } }; },
     onAuthStateChanged: function (a, cb) { setTimeout(function () { cb({ uid: UID }); }, 0); return function () {}; }, getFirestore: function () { return {}; },
@@ -49,12 +51,21 @@
     where: function (f, op, v) { return { f: f, op: op, v: v }; }, limit: function (n) { return { limit: n }; }, orderBy: function () { return {}; },
     query: function (c) { return { type: "query", coll: c.coll, wheres: Array.prototype.slice.call(arguments, 1).filter(function (x) { return x.f; }) }; },
     serverTimestamp: function () { return { __ts: 1 }; },
-    getDoc: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" }); var has = store.has(r.path), v = has ? JSON.parse(JSON.stringify(store.get(r.path))) : null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return v; } }); },
-    getDocFromCache: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" }); return api.getDoc(r); }, getDocs: function (q) { return Promise.resolve(snapOf(q)); },
+    /* Mirrors the REAL read rule of pc_reference_ranges and pc_alert_rules: an existing document of ANOTHER facility is refused (permission-denied); a get of a MISSING id is refused under the old rules (v30, the bug found on the owner's phone) and allowed under v31 (isSignedIn and resource == null). Other collections behave as before. */
+    getDoc: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" });
+      if (r.coll === "pc_reference_ranges" || r.coll === "pc_alert_rules") { var cur = store.get(r.path); if (!cur) { if (RULES === "v30") return Promise.reject({ code: "permission-denied" }); } else if (cur.facilityId !== F || cur.businessId !== B) return Promise.reject({ code: "permission-denied" }); }
+      return api.rawGet(r); },
+    rawGet: function (r) { var has = store.has(r.path), v = has ? JSON.parse(JSON.stringify(store.get(r.path))) : null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return v; } }); },
+    getDocFromCache: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" }); return api.rawGet(r); }, getDocs: function (q) { return Promise.resolve(snapOf(q)); },
     setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); }, updateDoc: function (r, d) { write("update", r, d); notifyAll(); return Promise.resolve(); },
     onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
     writeBatch: function () { var ops = [], w = {}; w.set = function (r, d) { ops.push(["set", r, d]); return w; }; w.update = function (r, d) { ops.push(["update", r, d]); return w; };
-      w.commit = function () { try { ops.forEach(function (x) { write(x[0], x[1], x[2]); }); } catch (e) { return Promise.reject(e); } notifyAll(); return Promise.resolve(); }; return w; }
+      w.commit = function () {
+        if (window.__refuseWrites) return Promise.reject({ code: "permission-denied" });   // the server refuses the whole batch; nothing is applied
+        var before = ops.map(function (x) { return [x[1].path, store.has(x[1].path) ? JSON.parse(JSON.stringify(store.get(x[1].path))) : undefined]; });
+        try { ops.forEach(function (x) { write(x[0], x[1], x[2]); }); } catch (e) { return Promise.reject(e); } notifyAll();
+        if (window.__holdCommits) return new Promise(function (res, rej) { held.push({ before: before, res: res, rej: rej }); });   // written on the device at once, the server has not answered yet
+        return Promise.resolve(); }; return w; }
   };
   window.MC = { api: function () { return api; }, go: function () {}, home: function () {} };
   window.mcGo = function (u) { window.__went = u; };

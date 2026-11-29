@@ -14,7 +14,9 @@ test("the file imports as 24 drafts, all valid, none approved, origin evidence_p
   assert.equal(plan.ok, true); assert.deepEqual(plan.counts, { create: 24, skip_exists: 0, invalid: 0 });
   plan.items.forEach(i => { assert.equal(i.data.approvalStatus, "draft"); assert.equal(i.data.origin, "evidence_proposal"); assert.equal(i.data.approvedBy, undefined); assert.equal(i.data.requiresAck === true, false, i.id + " must not require acknowledgement"); assert.notEqual(i.data.ruleType, "emergency"); });
   assert.equal(new Set(plan.items.map(i => i.id)).size, 24);
-  assert.ok(plan.items.every(i => /^(rr|ar)_[a-z0-9_]+_v1$/.test(i.id)));
+  const TAG = PCA.facilityTag(CTX.facilityId); assert.ok(plan.items.every(i => i.id === (i.kind === "range" ? "rr_" : "ar_") + TAG + "_" + i.data.proposal.key + "_v1"), "ids are facility tag + the file's own key");
+  const other = PCA.planImport(TXT, Object.assign({}, CTX, { facilityId: "another_facility" }), new Set()); assert.equal(other.counts.create, 24); assert.equal(other.items.some(o => plan.items.some(i => i.id === o.id)), false, "a second facility importing the same file can never collide with the first");
+  assert.equal(Math.max(...plan.items.map(i => (i.data.rangeKey || i.data.ruleKey).length)) <= 60, true);
 });
 test("a second import creates nothing (an id that exists in ANY status is skipped)", () => {
   const have = new Set(plan.items.map(i => i.coll + "/" + i.id)); assert.deepEqual(PCA.planImport(TXT, CTX, have).counts, { create: 0, skip_exists: 24, invalid: 0 });
@@ -25,7 +27,7 @@ test("review flags: pulse, systolic BP, fever, fast breathing and the pregnancy 
   J.proposals.filter(p => p.kind === "range" && (p.subjectId === "pulse" || p.subjectId === "bpSys")).forEach(p => assert.equal(p.reviewRequired, true, p.key));
   J.proposals.filter(p => p.subjectId === "temperatureC" || p.group === "fast_breathing" || p.key.includes("pregnancy")).forEach(p => assert.equal(p.reviewRequired, true, p.key));
   plain.forEach(k => assert.ok(/^(ucg2023_resp_rate|muac_|spo2_oxygen)/.test(k), k));
-  plan.items.forEach(i => assert.equal(i.data.proposal.reviewRequired, P(i.data.ruleKey || i.data.rangeKey).reviewRequired === true));
+  plan.items.forEach(i => assert.equal(i.data.proposal.reviewRequired, P(i.data.proposal.key).reviewRequired === true));
 });
 test("fever: four site rows, methods are only axillary and rectal, ages 2 up to 60 months, no neonate row", () => {
   const f = J.proposals.filter(p => p.subjectId === "temperatureC"); assert.equal(f.length, 4);
