@@ -1,0 +1,4 @@
+LEAD FIX (2026-11-29): tests-emulator/rules.test.js only (replaces the copy in lead-v47)
+CI on lead-v47: 100 emulator tests, 99 passed, 1 failed. The failure was MY test code, not the rules: the "KNOWN GAP ... stock below zero" test called the emulator's firestore() twice in one block ("Firestore has already been started"). Fixed: one Firestore object per block.
+Everything else passed, including the rules v31 import probe tests, the REAL dataset (24 drafts) written to the real rules, and 5 of the 6 batch dispensing tests (paid, credit, no finance, the same requestId twice, two devices, no permission / other facility / completed prescription).
+Upload this one file (same path), wait for CI, and when the rules job is green publish the rules (v31) the way you did for v30. No page or script changed: sw.js stays mc-v47.
