@@ -15,10 +15,9 @@
    "method": "axillary",
    "minAgeMonths": 2,
    "maxAgeMonths": 60,
-   "group": "fever",
    "message": "Axillary temperature at or above 37.5 °C: fever screening threshold. Assess further; this is not a diagnosis.",
    "reviewRequired": true,
-   "boundaryNote": "Measurement site: axillary. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "boundaryNote": "Measurement site: axillary. Never compared with a reading taken at another site; other sites (oral, tympanic, forehead) have no rule: the screen shows no rule for that site, never normal. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
    "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
    "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
    "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
@@ -55,13 +54,12 @@
    "operator": "gte",
    "value": 38,
    "ruleType": "screening",
-   "method": "rectal_or_core",
+   "method": "rectal",
    "minAgeMonths": 2,
    "maxAgeMonths": 60,
-   "group": "fever",
    "message": "Rectal or core temperature at or above 38.0 °C: fever threshold. Assess further; this is not a diagnosis.",
    "reviewRequired": true,
-   "boundaryNote": "Measurement site: rectal or_core. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "boundaryNote": "Measurement site: rectal (the visit screen shows it as Rectal or core). Never compared with a reading taken at another site; other sites (oral, tympanic, forehead) have no rule: the screen shows no rule for that site, never normal. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
    "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
    "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
    "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
@@ -101,10 +99,9 @@
    "method": "axillary",
    "minAgeMonths": 2,
    "maxAgeMonths": 60,
-   "group": "fever",
    "message": "Axillary temperature at or above 38.5 °C: high-fever threshold (WHO IMCI child assessment). Clinical assessment needed.",
    "reviewRequired": true,
-   "boundaryNote": "Measurement site: axillary. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "boundaryNote": "Measurement site: axillary. Never compared with a reading taken at another site; other sites (oral, tympanic, forehead) have no rule: the screen shows no rule for that site, never normal. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
    "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
    "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
    "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
@@ -144,10 +141,9 @@
    "method": "rectal",
    "minAgeMonths": 2,
    "maxAgeMonths": 60,
-   "group": "fever",
    "message": "Rectal temperature at or above 39.0 °C: high-fever threshold (WHO IMCI). Clinical assessment needed.",
    "reviewRequired": true,
-   "boundaryNote": "Measurement site: rectal. Never compared with a reading taken at another site. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
+   "boundaryNote": "Measurement site: rectal (the visit screen shows it as Rectal or core). Never compared with a reading taken at another site; other sites (oral, tympanic, forehead) have no rule: the screen shows no rule for that site, never normal. Age 2 to under 60 months is a software interpretation of the IMCI sick-child scope; it is NOT stated in the evidence proposal. Neonates and young infants need their own rule: none is supplied.",
    "notes": "Proposal 3.1. Do not apply the child IMCI classification to adults or pregnant patients. A facility clinician may set other thresholds.",
    "evidenceStatus": "DRAFT - CLINICAL REVIEW REQUIRED",
    "source": "WHO; IMCI In-service Training, Module 1, Assess Fever; p. 57; https://cdn.who.int/media/docs/default-source/mca-documents/child/imci-integrated-management-of-childhood-illness/imci-in-service-training/imci_in_servicetraining_module_01.pdf | reference as given in the evidence proposal; not verified by Developer 4",
@@ -186,12 +182,16 @@
    "ruleType": "alert",
    "minAgeMonths": 6,
    "maxAgeMonths": 60,
-   "group": "muac_child",
    "message": "MUAC below 11.5 cm: severe acute malnutrition by the MUAC criterion. Full assessment needed.",
    "reviewRequired": false,
-   "boundaryNote": "Exactly 11.5 cm is NOT in this band: it is moderate (WHO). Children 6 to 59 months only (6 up to, not including, 60). Not for older children or adults. MUAC is not the only nutritional assessment; bilateral pitting oedema or other criteria can independently indicate severe acute malnutrition. The evidence proposal says the UCG wording differs, but it does not give that wording: the reviewer must add it here.",
-   "notes": "Proposal 3.2. Lower-inclusive, upper-exclusive.",
+   "boundaryNote": "Exactly 11.5 cm is NOT in this band: it is moderate (WHO). Children 6 to 59 months only (6 up to, not including, 60). Not for older children or adults. MUAC is not the only nutritional assessment; bilateral pitting oedema or other criteria can independently indicate severe acute malnutrition. See notes for the UCG wording.",
+   "notes": "Proposal 3.2. Lower-inclusive, upper-exclusive. UCG wording (as recorded by the Lead on 2026-11-25; not verified against the PDF): p. 869 reads '115 mm and below', which means exactly 11.5 cm is SEVERE in the UCG but MODERATE in WHO.",
    "evidenceStatus": "EVIDENCE-BASED DRAFT - CLINICIAN APPROVAL REQUIRED",
+   "ucgWording": {
+    "source": "Uganda Clinical Guidelines 2023, p. 869",
+    "text": "p. 869 reads '115 mm and below', which means exactly 11.5 cm is SEVERE in the UCG but MODERATE in WHO.",
+    "status": "as recorded by the Lead on 2026-11-25; not verified against the PDF"
+   },
    "source": "WHO; eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months; https://www.who.int/tools/elena/interventions/food-children-mam | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
    "sourceTitle": "eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months",
@@ -236,12 +236,16 @@
    "ruleType": "screening",
    "minAgeMonths": 6,
    "maxAgeMonths": 60,
-   "group": "muac_child",
    "message": "MUAC 11.5 cm up to, not including, 12.5 cm: moderate acute malnutrition by the MUAC criterion. Further assessment needed.",
    "reviewRequired": false,
-   "boundaryNote": "Exactly 11.5 cm is included; exactly 12.5 cm is not. Children 6 to 59 months only (6 up to, not including, 60). Not for older children or adults. MUAC is not the only nutritional assessment; bilateral pitting oedema or other criteria can independently indicate severe acute malnutrition. The evidence proposal says the UCG wording differs, but it does not give that wording: the reviewer must add it here.",
-   "notes": "Proposal 3.2. 12.5 cm or above is 'not classified as moderate or severe by this criterion alone'; no 'normal' record is made for it.",
+   "boundaryNote": "Exactly 11.5 cm is included; exactly 12.5 cm is not. Children 6 to 59 months only (6 up to, not including, 60). Not for older children or adults. MUAC is not the only nutritional assessment; bilateral pitting oedema or other criteria can independently indicate severe acute malnutrition. See notes for the UCG wording.",
+   "notes": "Proposal 3.2. 12.5 cm or above is 'not classified as moderate or severe by this criterion alone'; no 'normal' record is made for it. UCG wording (as recorded by the Lead on 2026-11-25; not verified against the PDF): p. 869 reads '115 mm and below', which means exactly 11.5 cm is SEVERE in the UCG but MODERATE in WHO.",
    "evidenceStatus": "EVIDENCE-BASED DRAFT - CLINICIAN APPROVAL REQUIRED",
+   "ucgWording": {
+    "source": "Uganda Clinical Guidelines 2023, p. 869",
+    "text": "p. 869 reads '115 mm and below', which means exactly 11.5 cm is SEVERE in the UCG but MODERATE in WHO.",
+    "status": "as recorded by the Lead on 2026-11-25; not verified against the PDF"
+   },
    "source": "WHO; eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months; https://www.who.int/tools/elena/interventions/food-children-mam | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
    "sourceTitle": "eLENA: Supplementary foods for the management of moderate acute malnutrition in children aged 6-59 months",
@@ -287,9 +291,9 @@
    "group": "spo2",
    "message": "Oxygen saturation below 90%: WHO says oxygen is indicated for stable adults and children. Check the reading and the patient.",
    "reviewRequired": false,
-   "boundaryNote": "Exactly 90% is not below 90%, so this rule does not fire. 90% is the lower edge of the WHO target for stable patients and must NOT be read as automatically normal. It also fires for a patient with emergency signs (whose threshold is higher).",
+   "boundaryNote": "Exactly 90% is not below 90%, so this rule does not fire. 90% is the lower edge of the WHO target for stable patients and must NOT be read as automatically normal. When emergency signs are stated as present, the more specific below-94 rule is used for this measurement instead.",
    "notes": "Proposal 3.3. Record oxygen therapy status and measurement quality.",
-   "evidenceStatus": "EVIDENCE-BASED DRAFT",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT - CLINICIAN APPROVAL REQUIRED",
    "source": "WHO; Clinical Care for Severe Acute Respiratory Infection - Toolkit; version Update 2022; section 6.1, p. 100; https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1 | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
    "sourceTitle": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
@@ -334,7 +338,7 @@
    "reviewRequired": false,
    "boundaryNote": "Only when the visit states that emergency signs are present (clinical flag emergency_signs). If it is not stated, this rule does not run. Whether this should be an emergency rule that must be acknowledged is the reviewer's decision.",
    "notes": "Proposal 3.3. WHO target for emergency signs or resuscitation is 94% or above.",
-   "evidenceStatus": "EVIDENCE-BASED DRAFT",
+   "evidenceStatus": "EVIDENCE-BASED DRAFT - CLINICIAN APPROVAL REQUIRED",
    "source": "WHO; Clinical Care for Severe Acute Respiratory Infection - Toolkit; version Update 2022; section 6.1, p. 100; https://iris.who.int/bitstream/handle/10665/352851/WHO-2019-nCoV-SARI-toolkit-2022.1-eng.pdf?sequence=1 | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
    "sourceTitle": "Clinical Care for Severe Acute Respiratory Infection - Toolkit",
@@ -414,8 +418,13 @@
    "group": "fast_breathing",
    "message": "Breathing rate at or above 60/min for this age: positive fast-breathing screen (WHO IMCI). Assess for danger signs; not a diagnosis.",
    "reviewRequired": true,
-   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. The UCG wording at these cut-offs is reported to use '>' instead of '>=' (see the source conflicts list).",
-   "notes": "Proposal 3.4. Danger signs are assessed separately.",
+   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. See notes for the UCG wording.",
+   "notes": "Proposal 3.4. Danger signs are assessed separately. UCG wording (as recorded by the Lead on 2026-11-25; not verified against the PDF): reads 'more than' (>60, >50, >40) where WHO reads 'or more'. Not a second rule set.",
+   "ucgWording": {
+    "source": "Uganda Clinical Guidelines 2023",
+    "text": "reads 'more than' (>60, >50, >40) where WHO reads 'or more'. Not a second rule set.",
+    "status": "as recorded by the Lead on 2026-11-25; not verified against the PDF"
+   },
    "evidenceStatus": "DRAFT SCREENING RULE - SEVERITY REQUIRES APPROVAL",
    "source": "WHO; Management of Acute Respiratory Infections in Children; https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
@@ -463,8 +472,13 @@
    "group": "fast_breathing",
    "message": "Breathing rate at or above 50/min for this age: positive fast-breathing screen (WHO IMCI). Assess for danger signs; not a diagnosis.",
    "reviewRequired": true,
-   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. The UCG wording at these cut-offs is reported to use '>' instead of '>=' (see the source conflicts list).",
-   "notes": "Proposal 3.4. Danger signs are assessed separately.",
+   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. See notes for the UCG wording.",
+   "notes": "Proposal 3.4. Danger signs are assessed separately. UCG wording (as recorded by the Lead on 2026-11-25; not verified against the PDF): reads 'more than' (>60, >50, >40) where WHO reads 'or more'. Not a second rule set.",
+   "ucgWording": {
+    "source": "Uganda Clinical Guidelines 2023",
+    "text": "reads 'more than' (>60, >50, >40) where WHO reads 'or more'. Not a second rule set.",
+    "status": "as recorded by the Lead on 2026-11-25; not verified against the PDF"
+   },
    "evidenceStatus": "DRAFT SCREENING RULE - SEVERITY REQUIRES APPROVAL",
    "source": "WHO; Management of Acute Respiratory Infections in Children; https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
@@ -512,8 +526,13 @@
    "group": "fast_breathing",
    "message": "Breathing rate at or above 40/min for this age: positive fast-breathing screen (WHO IMCI). Assess for danger signs; not a diagnosis.",
    "reviewRequired": true,
-   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. The UCG wording at these cut-offs is reported to use '>' instead of '>=' (see the source conflicts list).",
-   "notes": "Proposal 3.4. Danger signs are assessed separately.",
+   "boundaryNote": "The exact cut-off counts as positive. Screening only: never automatically critical. The proposal asks that a repeat count is supported and that the child's state (calm or crying) is recorded; the visit screen does not do this yet. Under-5 rule only: not for older children or adults. See notes for the UCG wording.",
+   "notes": "Proposal 3.4. Danger signs are assessed separately. UCG wording (as recorded by the Lead on 2026-11-25; not verified against the PDF): reads 'more than' (>60, >50, >40) where WHO reads 'or more'. Not a second rule set.",
+   "ucgWording": {
+    "source": "Uganda Clinical Guidelines 2023",
+    "text": "reads 'more than' (>60, >50, >40) where WHO reads 'or more'. Not a second rule set.",
+    "status": "as recorded by the Lead on 2026-11-25; not verified against the PDF"
+   },
    "evidenceStatus": "DRAFT SCREENING RULE - SEVERITY REQUIRES APPROVAL",
    "source": "WHO; Management of Acute Respiratory Infections in Children; https://iris.who.int/bitstream/handle/10665/41803/9241544775_eng.pdf | reference as given in the evidence proposal; not verified by Developer 4",
    "sourceOrg": "WHO",
@@ -556,10 +575,10 @@
    "refMin": 120,
    "refMax": 160,
    "minAgeMonths": 0,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group 'Under 1 year'. The month limits (0 up to, not including, 12) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -608,10 +627,10 @@
    "refMin": 70,
    "refMax": 90,
    "minAgeMonths": 0,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group 'Under 1 year'. The month limits (0 up to, not including, 12) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -663,7 +682,7 @@
    "reviewRequired": false,
    "boundaryNote": "UCG group 'Under 1 year'. The month limits (0 up to, not including, 12) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - CLINICIAN APPROVAL REQUIRED",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -712,10 +731,10 @@
    "refMin": 100,
    "refMax": 120,
    "minAgeMonths": 12,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group '1-5 years'. The month limits (12 up to, not including, 72) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -764,10 +783,10 @@
    "refMin": 80,
    "refMax": 90,
    "minAgeMonths": 12,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group '1-5 years'. The month limits (12 up to, not including, 72) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -819,7 +838,7 @@
    "reviewRequired": false,
    "boundaryNote": "UCG group '1-5 years'. The month limits (12 up to, not including, 72) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - CLINICIAN APPROVAL REQUIRED",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -868,10 +887,10 @@
    "refMin": 80,
    "refMax": 100,
    "minAgeMonths": 72,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group '6-12 years'. The month limits (72 up to, not including, 156) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -920,10 +939,10 @@
    "refMin": 90,
    "refMax": 110,
    "minAgeMonths": 72,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group '6-12 years'. The month limits (72 up to, not including, 156) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -975,7 +994,7 @@
    "reviewRequired": false,
    "boundaryNote": "UCG group '6-12 years'. The month limits (72 up to, not including, 156) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - CLINICIAN APPROVAL REQUIRED",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -1024,10 +1043,10 @@
    "refMin": 60,
    "refMax": 100,
    "minAgeMonths": 156,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group 'Over 12 years'. The month limits (156 up to, not including, no maximum) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -1075,10 +1094,10 @@
    "refMin": 100,
    "refMax": 120,
    "minAgeMonths": 156,
-   "reviewRequired": false,
+   "reviewRequired": true,
    "boundaryNote": "UCG group 'Over 12 years'. The month limits (156 up to, not including, no maximum) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - PRIORITY REVIEW (pulse and blood pressure)",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -1129,7 +1148,7 @@
    "reviewRequired": false,
    "boundaryNote": "UCG group 'Over 12 years'. The month limits (156 up to, not including, no maximum) are a SOFTWARE INTERPRETATION of the UCG year labels, not a published WHO age classification. A clinician may replace them.",
    "notes": "Proposal 3.5. Normal reference range only: not an alert threshold. Supplementary sources are evidence notes only and do not replace this row.",
-   "evidenceStatus": "UCG VALUES - DRAFT",
+   "evidenceStatus": "UCG VALUES - DRAFT - CLINICIAN APPROVAL REQUIRED",
    "supplementarySources": [
     {
      "org": "Fleming et al.",
@@ -1169,6 +1188,12 @@
   }
  ],
  "notConfigured": [
+  {
+   "name": "Young-infant fever row (under 2 months): the 38 or above note was not seen with a site, so no row is made; a clinician decides",
+   "category": "fever",
+   "status": "not configured",
+   "reason": "Not researched in the evidence proposal (section 4) or no source supplied. No value is invented and no record is created."
+  },
   {
    "name": "Adult pulse and respiratory rate",
    "category": "adult vitals",

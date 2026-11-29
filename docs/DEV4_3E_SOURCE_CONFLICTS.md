@@ -1,23 +1,30 @@
-# DEV4 3e: source conflicts and open points (one page)
+# DEV4 3e: source conflicts and decisions (one page, updated 2026-11-29)
 
-Dataset: `DEV4_3E_range-proposals.json` (24 drafts: 13 vital ranges, 11 alert rules). Built only from the Clinical Reference Range Evidence Proposal (sections 3.1 to 3.5). Every source reference is "as given in the evidence proposal; not verified by Developer 4".
+Dataset: `DEV4_3E_range-proposals.json`: 24 drafts (13 vital ranges, 11 alert rules) plus a 14-item "not configured" list. Built only from the Clinical Reference Range Evidence Proposal, section 3. Every source reference reads "as given in the evidence proposal; not verified by Developer 4". The Master Planner's seed JSON is not used.
 
-| # | Topic | Source A | Source B | What the dataset does | Decision needed from |
+| # | Topic | Source A | Source B | What the dataset does | Status |
 |---|---|---|---|---|---|
-| 1 | Fever: what separates the thresholds | Proposal 3.1 table: by **site**. Axillary 37.5, rectal/core 38.0 (screening / fever); axillary 38.5, rectal 39.0 (high fever) | Lead check 2026-11-25: 37.5 confirmed for a **sick child**, 38 for a **young infant** (an age split) | Four drafts by site, all `review_required`. No age-split rows. | Lead / clinician: are the 37.5 and 38.0 thresholds site-based, age-based, or both? |
-| 2 | Fever: age scope | Proposal: silent. Says IMCI classification must not be applied to every adult or pregnant patient; neonates and young infants need separate rules | Lead check: "38 or above (young infant)" | Provisional limit **2 up to 60 months**, labelled in `boundaryNote` as a software interpretation not in the proposal. No neonate row. | Lead / clinician |
-| 3 | Fever: site vocabulary | Proposal rows: "Rectal/core" (38.0) and "Rectal" (39.0) | The engine matches `method` as one exact text | `axillary`, `rectal_or_core` (38.0), `rectal` (39.0). A core reading would not match the 39.0 row. The visit screen records **no** temperature site, so these rules show "context required" until it does. | Lead (vocabulary); Developer 3 (site input) |
-| 4 | Fast breathing cut-off | WHO IMCI: ">=" (60 / 50 / 40 per minute). Exactly 50 at 2 to 11 months is positive | UCG: reported to use ">" (wording not in the proposal) | WHO ">=" rules only, `screening`. UCG wording kept as a source note; no second rule set. Under 5 years only. Not confirmed by the Lead: `review_required`. | Clinician |
-| 5 | Child MUAC at exactly 11.5 cm | WHO: exactly 11.5 is moderate; below 11.5 is severe; 12.5 or more is not classified | UCG: "conflicting wording" per the proposal; **the wording is not supplied** | Severe = below 11.5; moderate = 11.5 up to, not including, 12.5. Confirmed by the Lead. Note asks the reviewer to add the UCG text. No "normal" record for 12.5 or more. | Lead: send the UCG text |
-| 6 | SpO2 in pregnancy | WHO: oxygen indicated below "92 to 95%"; target "92 to 95% or above" | None. WHO gives a range, not one number | One **text-only** range (no number, no flag), pregnancy only, `review_required`. No pregnancy alert until a clinician picks and approves a number. | Clinician |
-| 7 | SpO2 stable vs emergency signs | WHO: below 90 (stable); below 94 (emergency signs) | None | Two alert rules. Below 90 has no flag condition; below 94 needs the clinical flag `emergency_signs` to be stated. A patient with emergency signs and a low reading can match both. Both `alert`, not `emergency`. | Clinician: should the 94 rule be an emergency (must acknowledge)? Developer 3: capture `emergency_signs` |
-| 8 | UCG normals: age labels | UCG p. 7 uses year labels (under 1, 1-5, 6-12, over 12) | Engine uses months, lower-inclusive, upper-exclusive | 0-12, 12-72, 72-156, 156-open. Stated as a software interpretation in every row. 12 months is only in the 1-5 group; 72 only in 6-12. Tested. | Clinician may replace |
-| 9 | UCG normals vs supplementary sources | UCG p. 7 (in the dataset) | Fleming 2011, RCH Melbourne, Penn | **Only UCG numbers are imported.** The three others are evidence notes (the proposal gives no values from them). | Lead, if finer age bands are wanted |
-| 10 | Diastolic BP in children | UCG p. 7 gives systolic only | Proposal section 4 asks for diastolic | Not configured. | Lead |
+| 1 | Fever thresholds | Proposal 3.1: by **site** (axillary 37.5 / 38.5, rectal or core 38.0, rectal 39.0) | Lead's 2026-11-25 look at the IMCI page: "37.5 or above" for a sick child aged 2 months to 5 years, "38 or above" for a young infant. No site seen | Four site-based rows, all `review_required`. No young-infant row (it is in the not-configured list) | **Decided (Lead):** not alternatives; keep the four site rows |
+| 2 | Fever age scope | Proposal: none stated | Lead's note above | 2 up to 60 months, stated in `boundaryNote` as a software interpretation | **Decided** |
+| 3 | Fever site vocabulary | Proposal: "Rectal/core", "Rectal" | Engine matches `method` as one exact text | Only `axillary` and `rectal`. The visit screen shows `rectal` as "Rectal or core". Other sites: "no rule for this site", never normal | **Decided (Lead)** |
+| 4 | Fast-breathing cut-off | WHO IMCI "or more" (60 / 50 / 40) | UCG "more than" (>60, >50, >40), as recorded by the Lead on 2026-11-25; not verified against the PDF | WHO ">=" screening rules, ages 0-2, 2-12, 12-60 months. UCG wording is a source note only, not a second rule set. `review_required` | Open for the clinician |
+| 5 | Child MUAC at exactly 11.5 cm | WHO: exactly 11.5 is moderate | UCG p. 869 "115 mm and below" means exactly 11.5 cm is **severe**, as recorded by the Lead on 2026-11-25; not verified against the PDF | Severe below 11.5; moderate 11.5 up to, not including, 12.5. Both UCG and WHO wording are in the notes | Confirmed by the Lead for WHO; UCG difference noted |
+| 6 | SpO2 in pregnancy | WHO: 92 to 95%, a range | none | Text-only range, pregnancy only, no number, no flag, `review_required` | Open: a clinician must choose the number |
+| 7 | SpO2 stable vs emergency signs | WHO: below 90 (stable); below 94 (emergency signs) | none | Both `alert`. Below 90 has no flag condition. Below 94 needs the flag `emergency_signs`. When the flag is stated true, the engine uses the more specific below-94 rule for that measurement | **Decided (Lead):** stays an alert; a reviewer may replace it with an emergency rule (then it needs acknowledgement) |
+| 8 | UCG normals: year labels vs months | UCG p. 7 (under 1, 1-5, 6-12, over 12 years) | Engine: months, lower-inclusive, upper-exclusive | 0-12, 12-72, 72-156, 156-open. Stated as a software interpretation in every row | Accepted by the Lead |
+| 9 | UCG normals vs Fleming, RCH, Penn | UCG p. 7 numbers | The three others | Only UCG numbers are imported; the others are evidence notes | Accepted |
+| 10 | Diastolic BP in children | UCG gives systolic only | Proposal section 4 | Not configured | Open (needs a source) |
 
-## Things the importer cannot do today (found while checking)
-- **MUAC cannot be stored.** `PCR.VITALS` (my file) has no `muacCm`, so both MUAC drafts are refused ("Unknown vital sign"). With `muacCm` (unit cm) added, all 24 validate. The rules accept any vital id, so this needs no schema change. The visit screen (Developer 3) does not interpret MUAC yet either.
-- **The visit screen does not use the engine for ranges or alerts yet.** `encounter.html` calls only `PCO.deviceStatus` and `statusOfRecord`; it does not load `pc_reference_ranges` or `pc_alert_rules`. Approved rules will not show at triage until Developer 3 mounts `PCO.interpret`.
+## Review flags (Lead's change)
+Review required (16): all 8 pulse and systolic BP rows, 4 fever, 3 fast-breathing, 1 pregnancy SpO2. Plain drafts labelled "clinician approval required" (8): 4 respiratory-rate normals, 2 MUAC, 2 SpO2. No rule is critical and none needs acknowledgement.
 
-## Not configured (no records, shown as a list)
-Adult pulse and breathing rate; neonatal/paediatric BP including diastolic; adult BP; BMI; growth (BMI-for-age, weight-for-age, height-for-age); glucose; adult MUAC and child MUAC from 60 months; other pregnancy observations; laboratory intervals; fever for neonates/young infants; fever and breathing for older children and adults. The list is in the file under `notConfigured`; the import screen does not show it yet.
+## Found while checking (fixed in this delivery)
+- **Rule groups.** The engine treats rules in one `group` as alternatives and warns when equally specific ones disagree. The first draft put the two MUAC bands and the fever tiers in one group, which would have shown a rule-conflict warning on every reading. Fixed: no group for those rows (fast breathing and SpO2 keep theirs). Tests added.
+- **Phone layout.** Long rule keys made the import preview 30 px too wide on a phone. Fixed (text now wraps).
+- **MUAC** could not be stored. `muacCm` (cm) added to `PCR.VITALS` (approved).
+
+## Still not possible until Developer 3 acts
+The visit screen does not call `PCO.interpret`, records no temperature site, `emergency_signs` or calm/crying, so approved rules will not show at triage and the fever and 94% rules read "more information needed". See `DEV4_3E_DEV3_INTEGRATION_NOTE.md`.
+
+## Not configured (list, no records)
+Young-infant fever; adult pulse and breathing rate; neonatal/paediatric BP including diastolic; adult BP; BMI; growth; glucose; adult MUAC and child MUAC from 60 months; other pregnancy observations; laboratory intervals; fever and breathing for older children and adults; child diastolic BP.
