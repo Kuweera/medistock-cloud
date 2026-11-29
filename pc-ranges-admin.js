@@ -163,6 +163,11 @@
      Ids are deterministic (rr_<key>_v<version> / ar_<key>_v<version>). An id that already exists in ANY status is skipped (a re-import never overwrites an edit, approval or rejection).
      Approval fields in the file are refused. Every document is origin "evidence_proposal" with the values as imported kept in `proposal`. */
   var FORBIDDEN = ["approvalStatus", "approvedBy", "approvedAt", "approvedByName", "selfApproved", "reviewerCredential", "approvalNote", "supersededBy", "retiredReason", "rejectedReason", "createdBy", "createdAt", "businessId", "facilityId", "origin", "proposal"];
+  /* The optional "notConfigured" list of a file: things nobody has researched or sourced yet. It is only SHOWN; it never creates a record (the rules refuse a range with no numbers and no text). Plain text only, bounded. */
+  function notConfiguredList(v) {
+    if (!Array.isArray(v)) return [];
+    return v.slice(0, 50).filter(function (x) { return x && typeof x === "object" && str(x.name); }).map(function (x) { return { name: str(x.name).slice(0, 200), category: str(x.category).slice(0, 60), reason: str(x.reason).slice(0, 300) }; });
+  }
   function planImport(text, ctx, existingIds) {
     var out = { ok: false, fileErrors: [], items: [], counts: { create: 0, skip_exists: 0, invalid: 0 } }, j;
     if (typeof text !== "string" || !text.trim()) { out.fileErrors.push("The file is empty."); return out; }
@@ -189,6 +194,7 @@
       it.status = "create";
     });
     out.items.forEach(function (it) { out.counts[it.status]++; it.coll = it.kind ? KINDS[it.kind].coll : ""; });
+    out.notConfigured = notConfiguredList(j.notConfigured);
     out.ok = true; return out;
   }
 

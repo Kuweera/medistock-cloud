@@ -105,6 +105,7 @@
   }
 
   /* ===== Users page ===== */
+  .rbox,.rbox b,.rline,.op-name span{overflow-wrap:anywhere;min-width:0;}   /* 3e: long rule keys and source texts wrap instead of widening the phone screen */
   .hidden{display:none !important;}
   .btn-small{padding:8px 12px; font-size:13px;}
   .btn-secondary{background:transparent; color:var(--accent); border:1px solid var(--accent);}
@@ -621,6 +622,7 @@
       h += '<div class="rline">Source: ' + esc(src) + (url ? ' · <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">open the source</a>' : (r.sourceUrl ? " · " + esc(r.sourceUrl) : "")) + "</div>";
       if (r.boundaryNote) h += '<div class="rline">Boundary: ' + esc(r.boundaryNote) + "</div>";
       if (PCA.origin(r)) h += '<div class="rline">' + esc(PCA.origin(r)) + (r.proposal && r.proposal.source && r.origin === "evidence_proposal" ? ". Original source: " + esc(r.proposal.source) : "") + "</div>";
+      if (r.origin === "evidence_proposal" && r.proposal && r.proposal.evidenceStatus) h += '<div class="rline">Evidence status: ' + esc(r.proposal.evidenceStatus) + ". Not in use until a reviewer approves it.</div>";
       if (r.effectiveDate) h += '<div class="rline">Effective from ' + esc(r.effectiveDate) + (r.reviewDate ? ", review by " + esc(r.reviewDate) : "") + "</div>";
       const al = PCA.approvalLabel(r); if (al) h += '<div class="rline">' + esc(al) + "</div>";
       if (r.rejectedReason) h += '<div class="rline">Rejected: ' + esc(r.rejectedReason) + "</div>"; if (r.retiredReason) h += '<div class="rline">Retired: ' + esc(r.retiredReason) + "</div>"; if (r.decisionReason || r.changeReason) h += '<div class="rline">Reason for change: ' + esc(r.decisionReason || r.changeReason) + "</div>";
@@ -728,6 +730,7 @@
       h += '<div class="hint2" style="margin-top:0;">' + esc(pl.items.length + " in the file. Drafts to create: " + c.create + ". Already there: " + c.skip_exists + ". Not imported: " + (c.invalid + c.unchecked) + ".") + "</div>";
       h += pl.items.map(i => '<div class="rbox"><b>' + esc((i.kind === "rule" ? "Alert rule " : "Range ") + i.label) + '</b><div class="rline">' + esc(IMP_TEXT[i.status] || i.status) + (i.errors.length ? ": " + esc(i.errors.join(" ")) : "") + "</div></div>").join("");
     }
+    if (pl.ok && pl.notConfigured && pl.notConfigured.length) h += '<div class="rbox"><b>Not configured (' + pl.notConfigured.length + ')</b><div class="hint2" style="margin-top:4px;">These are listed only. No record is created and nothing is shown as normal for them. A clinician can add a range or rule when a source is available.</div>' + pl.notConfigured.map(x => '<div class="rline">' + esc(x.name) + (x.category ? " (" + esc(x.category) + ")" : "") + "</div>").join("") + "</div>";
     $("rImpBody").innerHTML = h; const n = pl.ok ? pl.items.filter(i => i.status === "create").length : 0; $("rImpGo").textContent = "Create " + n + " draft" + (n === 1 ? "" : "s"); $("rImpGo").classList.toggle("hidden", !n);
   }
   async function readImport(file) {

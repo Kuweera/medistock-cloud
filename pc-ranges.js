@@ -20,7 +20,8 @@
   /* Vital signs measured in the visit screen. The unit is the one that screen records; a range in another unit is not used (no conversion is attempted). */
   var VITALS = {
     temperatureC: { label: "Temperature", unit: "°C" }, bpSys: { label: "Systolic BP", unit: "mmHg" }, bpDia: { label: "Diastolic BP", unit: "mmHg" },
-    pulse: { label: "Pulse", unit: "/min" }, respRate: { label: "Breathing rate", unit: "/min" }, spo2: { label: "Oxygen saturation", unit: "%" }
+    pulse: { label: "Pulse", unit: "/min" }, respRate: { label: "Breathing rate", unit: "/min" }, spo2: { label: "Oxygen saturation", unit: "%" },
+    muacCm: { label: "MUAC (mid-upper arm circumference)", unit: "cm" }   // 3e: the visit screen records it in cm (limit 3 to 60); the rules accept any vital id
   };
   var SEXES = ["any", "male", "female"], PREGS = ["any", "pregnant", "not_pregnant"], LACTS = ["any", "lactating", "not_lactating"], TYPES = ["lab_test", "lab_param", "vital"];
   var PENDING = ["draft", "draft_evidence_based", "review_required"], STATUSES = PENDING.concat(["approved", "rejected", "superseded", "retired"]);   // only "approved" is active; PENDING ones are proposals; the rest are ignored
