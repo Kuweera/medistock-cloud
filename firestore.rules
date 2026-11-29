@@ -1,6 +1,7 @@
 rules_version = '2';
 
 // MediStock Cloud — multi-shop roles & security (v19 verified in CI run #68; v20 journey field proposed)
+// v31 (Lead): FIX found on the owner's phone: the import screen asks the server whether each id exists, and for a MISSING id the old read rule on pc_reference_ranges and pc_alert_rules was refused (resource.data on a missing document), so every item read 'already used by another facility' and nothing could be imported. Reads of a missing id are now allowed (isSignedIn and resource == null); existing documents are unchanged.
 // v30 (Lead, PROPOSED): treatment reminders (Developer 4 request R3): pc_reminder_settings (one per facility, settings.manage) and pc_reminder_acks (create-only, 'I have seen this'; records no dose). No existing collection changes.
 // v29 (Lead, PROPOSED): owner-approved data-entry limits applied on the server: glucose above 0 with a unit-dependent maximum (mg/dL 1000, mmol/L 55.5, unit required); diastolic below systolic when both are given; device glucose status (glucoseStatus below_device_range | above_device_range, then no numeric glucose; glucoseDevice optional). Technical validation only, never clinical interpretation.
 // v28 (Lead, PROPOSED): lactation is its OWN field on ranges and alert rules (lactation any | lactating | not_lactating), independent of pregnancy, as Developer 4's engine reads it. The v26 'reproductive' field is no longer accepted with any value but 'any' (no data exists), so a value the engine would ignore can never be saved. Flag lists and notes are bounded.
@@ -1858,7 +1859,8 @@ service cloud.firestore {
         && d.get('paramKey', '') is string;
     }
     match /pc_reference_ranges/{rrId} {
-      allow read: if canAccessShop(resource.data.businessId, resource.data.facilityId) && hasPerm(resource.data.businessId, 'patient.view');
+      // v31: a get of a MISSING id is allowed (resource == null) so the import screen can ask 'does this id exist?' before it writes; an existing document is still read only inside the facility with patient.view
+      allow read: if isSignedIn() && (resource == null || (canAccessShop(resource.data.businessId, resource.data.facilityId) && hasPerm(resource.data.businessId, 'patient.view')));
       allow create: if request.resource.data.approvalStatus == 'draft'
         && pcCreateOk(request.resource.data) && hasPerm(request.resource.data.businessId, 'ranges.manage')
         && request.resource.data.rangeKey is string && request.resource.data.rangeKey.size() > 0
@@ -1936,7 +1938,8 @@ service cloud.firestore {
         && d.source is string && d.source.size() >= 3;
     }
     match /pc_alert_rules/{arId} {
-      allow read: if canAccessShop(resource.data.businessId, resource.data.facilityId) && hasPerm(resource.data.businessId, 'patient.view');
+      // v31: same as pc_reference_ranges (a get of a missing id is allowed; an existing document needs the facility and patient.view)
+      allow read: if isSignedIn() && (resource == null || (canAccessShop(resource.data.businessId, resource.data.facilityId) && hasPerm(resource.data.businessId, 'patient.view')));
       allow create: if request.resource.data.approvalStatus == 'draft'
         && pcCreateOk(request.resource.data) && hasPerm(request.resource.data.businessId, 'ranges.manage')
         && request.resource.data.ruleKey is string && request.resource.data.ruleKey.size() > 0
