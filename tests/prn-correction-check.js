@@ -10,14 +10,15 @@ const OUT = process.argv[2] || ".", URL = "http://localhost:8765/tests/treatment
   page.on("dialog", d => { dialogs.push(d.message()); d.accept("Entered on the wrong patient"); });
   await page.goto(URL); const f = page.frameLocator("#f"); await f.locator("[data-ev]").first().waitFor();
   const all = c => page.evaluate(c => window.__db.all(c), c);
-  const said = re => dialogs.some(m => re.test(m));
+  const said = re => dialogs.some(m => re.test(m));   // callers wait first: see waitSaid
+  const waitSaid = async (page, re) => { for (let i = 0; i < 40 && !said(re); i++) await page.waitForTimeout(100); return said(re); };
   // seed an as-needed order (the harness has only a scheduled one)
   await page.evaluate(() => { const e = window.__db.all("pc_treatment_events")[0];
     window.__db.add("pc_treatment_orders", "o2", { businessId: e.businessId, facilityId: e.facilityId, patientId: "p1", patientName: "Test Patient", encounterId: "e1", planId: "pl1", medicineName: "TESTPRN 500 mg", kind: "medicine", status: "active", scheduleType: "prn", doseValue: 1, doseUnit: "tablet", route: "by mouth", startAt: Date.now() - 3600000, totalEvents: 0, sched: { indication: "Pain", minIntervalHours: 6, maxPerDay: 2, maxDailyDose: 4, periodDays: 5 } }); });
   await f.locator('[data-f="prn"]').click(); await f.locator("[data-prn]").first().click(); await f.locator("#pGiveBtn").waitFor();
   assert.equal(await f.locator("#pReason").inputValue(), "Pain", "reason is pre-filled from the order");
   // 1. a reason is required
-  await f.locator("#pReason").fill(""); await f.locator("#pGiveBtn").click(); assert.ok(said(/why the dose is being given/i)); assert.equal((await all("pc_mar_records")).length, 0);
+  await f.locator("#pReason").fill(""); await f.locator("#pGiveBtn").click(); assert.ok(await waitSaid(page, /why the dose is being given/i)); assert.equal((await all("pc_mar_records")).length, 0);
   // 2. a first dose is recorded as an as-needed administration (no scheduled event)
   await f.locator("#pReason").fill("Pain"); await f.locator("#pGiveBtn").click(); await page.waitForTimeout(500);
   let r = await all("pc_mar_records"); assert.equal(r.length, 1); assert.equal(r[0].outcome, "administered"); assert.equal(r[0].eventId, null); assert.equal(r[0].reason, "Pain"); assert.equal(r[0].orderId, "o2"); assert.deepEqual(r[0].warnings, []);
@@ -27,7 +28,7 @@ const OUT = process.argv[2] || ".", URL = "http://localhost:8765/tests/treatment
   await f.locator("#pDose").fill("1"); await f.locator("#pDose").dispatchEvent("input");
   assert.match(await f.locator("#pWarn").innerText(), /less than 6 hours/); assert.equal(await f.locator("#pOverBox").isVisible(), true);
   await page.screenshot({ path: OUT + "/prn-warning-mobile.png" });
-  await f.locator("#pGiveBtn").click(); assert.ok(said(/still being given/i)); assert.equal((await all("pc_mar_records")).length, 1, "not saved without an override reason");
+  await f.locator("#pGiveBtn").click(); assert.ok(await waitSaid(page, /still being given/i)); assert.equal((await all("pc_mar_records")).length, 1, "not saved without an override reason");
   await f.locator("#pOver").fill("Severe pain, prescriber phoned"); await f.locator("#pGiveBtn").click(); await page.waitForTimeout(500);
   r = await all("pc_mar_records"); assert.equal(r.length, 2); const second = r.find(x => x.overrideReason); assert.equal(second.overrideReason, "Severe pain, prescriber phoned"); assert.ok(second.warnings.length >= 1);
   // 4. a third dose also warns about the daily limit

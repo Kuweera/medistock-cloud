@@ -23,6 +23,7 @@
   window.__db = { store: store, writes: writes, all: function (c) { var o = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) o.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return o; },
     add: function (c, id, d) { put(c, id, d); notifyAll(); } };
   function snapOf(q) {
+    if (q.type === "document") { var has = store.has(q.path), v = has ? JSON.parse(JSON.stringify(store.get(q.path))) : null; return { id: q.id, exists: function () { return has; }, data: function () { return v; }, metadata: { hasPendingWrites: false } }; }   // a single document (pc_reminder_settings)
     var docs = [];
     store.forEach(function (v, k) { var i = k.indexOf("/"), c = k.slice(0, i), id = k.slice(i + 1); if (c !== q.coll) return; for (var j = 0; j < q.wheres.length; j++) if (v[q.wheres[j].f] !== q.wheres[j].v) return;
       docs.push({ id: id, data: function () { return JSON.parse(JSON.stringify(v)); }, exists: function () { return true; }, metadata: { hasPendingWrites: false } }); });
@@ -44,7 +45,8 @@
     getDocs: function (q) { return Promise.resolve(snapOf(q)); },
     setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); },
     updateDoc: function (r, d) { write("update", r, d); notifyAll(); return Promise.resolve(); },
-    onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
+    onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); if (q.type === "document" && qs.get("denysettings")) { var ef = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[1]; setTimeout(function () { if (ef) ef(Object.assign(new Error("Missing or insufficient permissions (test)"), { code: "permission-denied" })); }, 0); return function () {}; }
+      setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
     writeBatch: function () { var ops = []; var w = {}; w.set = function (r, d) { ops.push(["set", r, d]); return w; }; w.update = function (r, d) { ops.push(["update", r, d]); return w; };
       w.commit = function () { ops.forEach(function (o) { write(o[0], o[1], o[2]); }); notifyAll(); return Promise.resolve(); }; return w; }
   };

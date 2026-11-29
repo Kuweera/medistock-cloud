@@ -7,7 +7,8 @@
   var AS = new Date(); var iso = function (n) { var d = new Date(AS.getFullYear(), AS.getMonth(), AS.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   function put(c, id, d) { store.set(c + "/" + id, JSON.parse(JSON.stringify(d))); ver.set(c + "/" + id, 1); }
   var B = "biz1", F = "shop1";
-  put("shops", F, { businessId: B, name: "Test Clinic Pharmacy", enabledServices: ["patient_care"], timezone: "Africa/Kampala", facilityType: "clinic" });
+  put("businesses", B, { name: "TEST Health Ltd", phone: "0700 111 222" });
+  put("shops", F, { businessId: B, location: "TEST Street 5, Falkenstein", name: "Test Clinic Pharmacy", enabledServices: ["patient_care"], timezone: "Africa/Kampala", facilityType: "clinic" });
   put("users", "owner1", { businessId: B, role: "owner", name: "Owner One", active: true });
   put("drugs", "d1", { businessId: B, shopId: F, name: "Paracetamol 500mg", dosageForm: "Tablet", baseUnit: "Tablet", stockUnit: "Packet", intermediateUnit: "Strip", hasIntermediate: true, basePerIntermediate: 10, baseUnitsPerStock: 100, currentStockBase: 42, wholesale: 2000, retailBase: 30, retailIntermediate: 300, retailStock: 3000 });
   put("drugs", "d2", { businessId: B, shopId: F, name: "Amoxicillin 250mg", dosageForm: "Capsule", baseUnit: "Capsule", currentStockBase: 30 });
@@ -26,7 +27,7 @@
   put("pc_patient_facility_links", "p1_" + F, { businessId: B, facilityId: F, patientId: "p1", localRegNo: "P-O-1" });
   put("pc_patient_facility_links", "p2_" + F, { businessId: B, facilityId: F, patientId: "p2", localRegNo: "P-O-2" });
   var base = { businessId: B, facilityId: F, kind: "medicine", status: "active", encounterId: "e1", encounterNo: "V-12", planId: "pl1", prescriberId: "doc1", prescriberName: "Dr Test", version: 1, route: "oral", prescribedAt: Date.now() - 3600000 };
-  put("pc_treatment_orders", "o1", Object.assign({}, base, { patientId: "p1", patientName: "Test Patient One", medicineId: "d1", medicineName: "Paracetamol 500mg", formulation: "Tablet", strength: "500mg", doseValue: 1, doseUnit: "tablet", instructions: "Twice a day for 5 days", quantityPrescribed: 20 }));
+  put("pc_treatment_orders", "o1", Object.assign({}, base, { patientId: "p1", patientName: "Test Patient One", medicineId: "d1", medicineName: "Paracetamol 500mg", formulation: "Tablet", strength: "500mg", doseValue: 1, doseUnit: "tablet", instructions: "Twice a day for 5 days", quantityPrescribed: 20 }, new URLSearchParams(location.search).get("sched") ? { scheduleType: "interval", sched: { everyHours: 8, count: 15 } } : {}));
   put("pc_treatment_orders", "o2", Object.assign({}, base, { patientId: "p2", patientName: "Test Patient Two", medicineId: null, medicineName: "Amoxicillin", formulation: "Capsule", strength: "500mg", doseValue: 1, doseUnit: "capsule", instructions: "Three times a day", quantityPrescribed: null, prescribedAt: Date.now() - 7200000 }));
   put("pc_treatment_orders", "o3", Object.assign({}, base, { patientId: "p1", patientName: "Test Patient One", medicineId: "d1", medicineName: "Paracetamol 500mg", status: "stopped", doseValue: 1, doseUnit: "tablet", quantityPrescribed: 6 }));
   put("pc_allergies", "a1", { businessId: B, facilityId: F, patientId: "p2", substance: "Amoxicillin", severity: "severe", status: "active" });

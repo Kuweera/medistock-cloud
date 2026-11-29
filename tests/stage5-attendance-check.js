@@ -31,6 +31,7 @@ const OUT = process.argv[2] || ".", URL = "http://localhost:8765/tests/treatment
     await f.locator('#actCard [data-att="undo"]').click(); await page.waitForTimeout(400); e2 = await ev("evF2"); assert.equal(e2.attendance, null); assert.equal(e2.attendanceBy, null); assert.equal(e2.status, "pending");
     // 5. did not attend needs a reason; then dose = missed + record in ONE batch, marked as attendance, not as a staff miss
     await open("evF1"); dialogs = []; await f.locator('#actCard [data-att="dna"]').click(); await page.waitForTimeout(300);
+    for (let i = 0; i < 40 && !dialogs.some(d => /reason/i.test(d)); i++) await page.waitForTimeout(100);   // wait for the alert (slow machines)
     assert.ok(dialogs.some(d => /reason/i.test(d)), "reason demanded"); assert.equal((await ev("evF1")).status, "pending");
     await f.locator("#aReason").fill("Patient travelled"); await f.locator('#actCard [data-att="dna"]').click(); await page.waitForTimeout(500);
     let e1 = await ev("evF1"), r = (await recs()).filter(x => x.eventId === "evF1");

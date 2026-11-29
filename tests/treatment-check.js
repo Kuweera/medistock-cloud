@@ -27,6 +27,7 @@ const OUT = process.argv[2] || ".", URL = "http://localhost:8765/tests/treatment
   // 2. a reason is required; nothing is saved without one
   { const { page, f, dialogs } = await open("");
     await f.locator('[data-out="not_given"]').click();
+    for (let i = 0; i < 40 && !dialogs.some(m => /reason/i.test(m)); i++) await page.waitForTimeout(100);   // wait for the alert (slow machines)
     assert.ok(dialogs.some(m => /reason/i.test(m)), "asked for a reason"); assert.equal((await all(page, "pc_mar_records")).length, 0);
     // 3. Missed with a reason is recorded with who, when and why, and the event status changes
     await f.locator("#aReason").fill("Nurse was called to an emergency"); await f.locator('[data-out="missed"]').click(); await page.waitForTimeout(400);
@@ -44,7 +45,8 @@ const OUT = process.argv[2] || ".", URL = "http://localhost:8765/tests/treatment
   // 5. a matching allergy blocks Given until a clinician's authorisation is ticked
   { const { page, f, dialogs } = await open("allergy=1");
     assert.match(await f.locator("#actCard").innerText(), /matches a recorded allergy/);
-    await f.locator('[data-out="administered"]').click(); assert.ok(dialogs.some(m => /allergy/i.test(m))); assert.equal((await all(page, "pc_mar_records")).length, 0);
+    await f.locator('[data-out="administered"]').click(); for (let i = 0; i < 40 && !dialogs.some(m => /allergy/i.test(m)); i++) await page.waitForTimeout(100);   // wait for the alert (slow machines)
+    assert.ok(dialogs.some(m => /allergy/i.test(m))); assert.equal((await all(page, "pc_mar_records")).length, 0);
     await page.screenshot({ path: OUT + "/administration-allergy-mobile.png" });
   }
   // 6. desktop layout and no sideways scrolling on a small phone
