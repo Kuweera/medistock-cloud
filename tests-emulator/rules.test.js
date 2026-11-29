@@ -5,9 +5,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs"), path = require("path");
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, getDocs, collection, query, where, limit, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, serverTimestamp } = require("firebase/firestore");
+const { doc, getDoc, getDocs, collection, query, where, limit, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, serverTimestamp, increment } = require("firebase/firestore");
 const PCD = require("../pc-dispense.js");
 const PCX = require("../pc-dispense-ext.js");
+const PCA = require("../pc-ranges-admin.js");
 
 const B = "biz1", A = "shopA", S = "shopB", B2 = "biz2", C = "shopC";
 let env;
@@ -42,6 +43,7 @@ const users = {
   labLead: { role: "operator", businessId: B, shopId: A, active: true, perms: { "patient.view": true, "ranges.approve": true } },
   labBoth: { role: "operator", businessId: B, shopId: A, active: true, perms: { "patient.view": true, "ranges.manage": true, "ranges.approve": true } },
   closer: { role: "operator", businessId: B, shopId: A, active: true, perms: { "patient.view": true, "encounter.close": true } },
+  labMgrB: { role: "operator", businessId: B, shopId: S, active: true, perms: { "patient.view": true, "ranges.manage": true } },
   closerB: { role: "operator", businessId: B, shopId: S, active: true, perms: { "patient.view": true, "encounter.close": true } },
   rules0: { role: "operator", businessId: B, shopId: A, active: true, perms: { "treatment.prescribe": true } }
 };
@@ -1049,6 +1051,99 @@ test("v32 evidence import, second device: an import write on an EXISTING id by a
   let still;
   await env.withSecurityRulesDisabled(async c => { still = (await getDoc(doc(c.firestore(), "pc_reference_ranges", "rr_k2_v1"))).data(); });
   assert.equal(still.approvalStatus, "approved");
+});
+
+test("v31 import probe: a get of a MISSING range or rule id is allowed (the import screen asks before it writes); an EXISTING one is still readable only inside the facility with patient.view", async () => {
+  await seedRR("rr_k1_v1");
+  await assertSucceeds(getDoc(doc(db("labMgr"), "pc_reference_ranges", "rr_missing_v1")));       // missing: allowed, answers 'does not exist'
+  await assertSucceeds(getDoc(doc(db("labMgr"), "pc_alert_rules", "ar_missing_v1")));
+  await assertSucceeds(getDoc(doc(db("labMgr"), "pc_reference_ranges", "rr_k1_v1")));            // existing, own facility, patient.view
+  await assertFails(getDoc(doc(db("labMgrB"), "pc_reference_ranges", "rr_k1_v1")));              // existing, another facility
+  await assertFails(getDoc(doc(db("viewer"), "pc_reference_ranges", "rr_k1_v1")));           // existing, dispense.view only (no patient.view)
+});
+test("v31 import payload: the REAL dataset docs/DEV4_3E_range-proposals.json, planned by the real PCA.planImport, is accepted by the real rules (all 24 as drafts); a second import and another person's write over the same ids are refused", async () => {
+  await seedV19();
+  const text = fs.readFileSync(path.join(__dirname, "..", "docs", "DEV4_3E_range-proposals.json"), "utf8");
+  const plan = PCA.planImport(text, { businessId: B, facilityId: A, uid: "labMgr", name: "Test importer", ts: serverTimestamp(), now: Date.now() }, new Set());
+  assert.equal(plan.ok, true); assert.equal(plan.items.filter(i => i.status === "create").length, 24);
+  const f = db("labMgr"), b = writeBatch(f);
+  plan.items.filter(i => i.status === "create").forEach(i => b.set(doc(f, i.coll, i.id), i.data));
+  await assertSucceeds(b.commit());
+  const again = writeBatch(db("labMgr"));                                                      // the same ids again: createdAt would change on an existing draft
+  plan.items.slice(0, 1).forEach(i => again.set(doc(db("labMgr"), i.coll, i.id), i.data));
+  await assertFails(again.commit());
+  const other = writeBatch(db("labBoth"));                                                     // another importer over the same ids
+  plan.items.slice(0, 1).forEach(i => other.set(doc(db("labBoth"), i.coll, i.id), Object.assign({}, i.data, { createdBy: "labBoth" })));
+  await assertFails(other.commit());
+});
+
+// ======================= v32 (Lead): Developer 3 item 4 zip 1: the batch dispensing (PCD.batchOps) against the REAL rules. GitHub CI only: the emulator cannot run in the build sandbox. =======================
+async function batchView(extra) {
+  let v;
+  await env.withSecurityRulesDisabled(async c => {
+    const f = c.firestore(), g = async (col, id) => { const sn = await getDoc(doc(f, col, id)); return sn.exists() ? Object.assign({ id }, sn.data()) : null; };
+    v = { order: await g("pc_treatment_orders", "e1"), rx: await g("prescriptions", "e1"), drug: await g("drugs", "d1"), batches: [await g("batches", "bA")], credit: { listenerDelivered: true, account: null } };
+  });
+  return Object.assign(v, extra || {});
+}
+function batchOf(uid, o, f, view) {   // the exact code the page will run: PCD.batchOps with the REAL SDK sentinels, then one writeBatch
+  const ops = PCD.batchOps(Object.assign(params(uid, o), { sentinels: { serverTimestamp, increment }, finance: f === null ? null : fin(uid, f), view }));
+  const fdb = db(uid), b = writeBatch(fdb);
+  ops.forEach(x => { const ref = doc(fdb, ...x.path.split("/")); if (x.op === "set") b.set(ref, x.data); else b.update(ref, x.data); });
+  return { batch: b, ops };
+}
+async function stockNow() { let r; await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); r = { drug: (await getDoc(doc(f, "drugs", "d1"))).data().currentStockBase, batch: (await getDoc(doc(f, "batches", "bA"))).data().quantity, rx: (await getDoc(doc(f, "prescriptions", "e1"))).data() }; }); return r; }
+test("v32 batch dispensing: a pharmacist (dispense.perform, no patient.view) dispenses on CREDIT in ONE batch: stock, record, prescription, bill, receipt, sale, credit rows and audit are accepted together", async () => {
+  await seedEngine(); const view = await batchView();
+  await assertSucceeds(batchOf("dispOnly", { qty: 4 }, {}, view).batch.commit());
+  const n = await stockNow(); assert.equal(n.drug, 46); assert.equal(n.batch, 46); assert.equal(n.rx.qtyDispensed, 4); assert.equal(n.rx.status, "partially_dispensed");
+  await env.withSecurityRulesDisabled(async c => { const f = c.firestore();
+    assert.equal((await getDocs(collection(f, "credit_transactions"))).size, 1);
+    assert.equal((await getDocs(collection(f, "dispense_records"))).size, 1);
+    assert.equal((await getDocs(query(collection(f, "pc_treatment_events")))).size, 0);   // dispensing never writes administration records
+    assert.equal((await getDocs(query(collection(f, "pc_mar_records")))).size, 0); });
+});
+test("v32 batch dispensing: fully paid (no credit rows), and without finance at all, are accepted", async () => {
+  await seedEngine(); let view = await batchView();
+  await assertSucceeds(batchOf("dispOnly", { qty: 4 }, { amountPaid: 400 }, view).batch.commit());
+  await env.withSecurityRulesDisabled(async c => { assert.equal((await getDocs(collection(c.firestore(), "credit_transactions"))).size, 0); });
+  view = await batchView();
+  await assertSucceeds(batchOf("dispOnly", { qty: 4 }, null, view).batch.commit());
+  assert.equal((await stockNow()).rx.qtyDispensed, 8);
+});
+test("v32 batch dispensing: the same requestId sent twice is refused as a whole and stock does not move twice", async () => {
+  await seedEngine(); const view = await batchView(); const o = { qty: 4, requestId: "samereq0001" };
+  await assertSucceeds(batchOf("dispOnly", o, {}, view).batch.commit());
+  await assertFails(batchOf("dispOnly", o, {}, view).batch.commit());
+  assert.equal((await stockNow()).batch, 46);
+});
+test("v32 batch dispensing: TWO DEVICES on one prescription: the device with the stale view (create where the prescription now exists) is refused as a whole; a device whose view is behind (its new total is not above the server's) is refused too", async () => {
+  await seedEngine(); const stale = await batchView();                       // both devices saw: no prescription yet
+  await assertSucceeds(batchOf("dispOnly", { qty: 12 }, null, stale).batch.commit());          // device 1
+  await assertFails(batchOf("pharm", { qty: 8 }, null, stale).batch.commit());                 // device 2: stale view, would create over an existing prescription
+  let n = await stockNow(); assert.equal(n.batch, 38); assert.equal(n.rx.qtyDispensed, 12);
+  const behind = await batchView();                                          // a third device saw 12 dispensed
+  await assertSucceeds(batchOf("dispOnly", { qty: 4 }, null, await batchView()).batch.commit());   // 16 on the server now
+  await assertFails(batchOf("pharm", { qty: 4 }, null, behind).batch.commit());                // its new total would be 16: not above the server's 16
+  n = await stockNow(); assert.equal(n.rx.qtyDispensed, 16); assert.equal(n.batch, 34);
+});
+test("v32 batch dispensing: refused without dispense.perform, in another facility, and when the prescription is already completed", async () => {
+  await seedEngine(); const view = await batchView();
+  await assertFails(batchOf("nurse", { qty: 4 }, null, view).batch.commit());
+  await assertFails(batchOf("pharmB", { qty: 4 }, null, view).batch.commit());
+  await assertSucceeds(batchOf("dispOnly", { qty: 20 }, null, view).batch.commit());          // completes it
+  const done = await batchView();
+  assert.throws(() => batchOf("dispOnly", { qty: 1 }, null, done));                           // the builder refuses before anything is sent (nothing outstanding)
+  const forced = await batchView({ rx: Object.assign({}, done.rx, { qtyDispensed: 19, qtyOutstanding: 1, status: "partially_dispensed" }) });   // a device that wrongly believes 1 is left
+  await assertFails(batchOf("dispOnly", { qty: 1 }, null, forced).batch.commit());            // the rules still refuse a dispensing on a completed prescription
+  assert.equal((await stockNow()).batch, 30);
+});
+test("v32 batch dispensing: KNOWN GAP (option a, owner-approved risk): stock below zero is NOT refused by the rules when a device's view is stale", async () => {
+  await seedEngine();
+  await env.withSecurityRulesDisabled(async c => { await updateDoc(doc(c.firestore(), "batches", "bA"), { quantity: 5 }); await updateDoc(doc(c.firestore(), "drugs", "d1"), { currentStockBase: 5 }); });
+  const stale = await batchView({ batches: [{ id: "bA", businessId: B, shopId: A, drugId: "d1", batchNumber: "A1", expiryDate: "2099-01-01", quantity: 50 }], drug: { id: "d1", businessId: B, shopId: A, name: "Paracetamol 500mg", dosageForm: "Tablet", baseUnit: "Tablet", currentStockBase: 50 } });
+  await assertSucceeds(batchOf("dispOnly", { qty: 12 }, null, stale).batch.commit());
+  assert.equal((await stockNow()).batch, -7);                                  // documented, visible risk: the server applied increment(-12) to 5
 });
 
 // ======================= v27 (Lead): reviewed proposals (all values are fake test values) =======================
