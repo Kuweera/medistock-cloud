@@ -1140,7 +1140,7 @@ test("v32 batch dispensing: refused without dispense.perform, in another facilit
 });
 test("v32 batch dispensing: KNOWN GAP (option a, owner-approved risk): stock below zero is NOT refused by the rules when a device's view is stale", async () => {
   await seedEngine();
-  await env.withSecurityRulesDisabled(async c => { await updateDoc(doc(c.firestore(), "batches", "bA"), { quantity: 5 }); await updateDoc(doc(c.firestore(), "drugs", "d1"), { currentStockBase: 5 }); });
+  await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); await updateDoc(doc(f, "batches", "bA"), { quantity: 5 }); await updateDoc(doc(f, "drugs", "d1"), { currentStockBase: 5 }); });   // one Firestore object per context
   const stale = await batchView({ batches: [{ id: "bA", businessId: B, shopId: A, drugId: "d1", batchNumber: "A1", expiryDate: "2099-01-01", quantity: 50 }], drug: { id: "d1", businessId: B, shopId: A, name: "Paracetamol 500mg", dosageForm: "Tablet", baseUnit: "Tablet", currentStockBase: 50 } });
   await assertSucceeds(batchOf("dispOnly", { qty: 12 }, null, stale).batch.commit());
   assert.equal((await stockNow()).batch, -7);                                  // documented, visible risk: the server applied increment(-12) to 5
