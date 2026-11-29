@@ -916,7 +916,7 @@
     // rec: { requestId, lines:[{batchNumber,expiryDate,qty}], qty, unit, drugName, patientName, regNo, frequency, when, by, total, dispensedTo, outstanding, pending, refused, bill }
     const b = rec.bill;
     return PCD.receiptText({ businessName: (bizDoc && bizDoc.name) || "", branch: (facility && facility.name) || "", address: (facility && facility.location) || "", phone: (bizDoc && bizDoc.phone) || (facility && facility.phone) || "",
-      requestId: rec.requestId, when: rec.when, by: rec.by, patientName: rec.patientName, regNo: rec.regNo, state: rec.refused ? "refused" : rec.pending ? "pending" : "confirmed", refusedReason: rec.refusedReason || "",
+      requestId: rec.requestId, receiptNumber: rec.receiptNumber || "", when: rec.when, by: rec.by, patientName: rec.patientName, regNo: rec.regNo, state: rec.refused ? "refused" : rec.pending ? "pending" : "confirmed", refusedReason: rec.refusedReason || "",
       lines: [{ name: rec.drugName + (rec.formulation ? " · " + rec.formulation : "") + (rec.strength ? " · " + rec.strength : ""), qty: rec.qty, unit: rec.unit, unitPrice: b ? b.unitPrice : null, lineTotal: b ? b.total : null, frequency: rec.frequency || "",
         batches: (rec.lines || []).map(l => ({ batchNumber: l.batchNumber, expiryDate: l.expiryDate, qty: l.qty })) }],
       prescription: rec.total != null ? { prescribed: rec.total, dispensed: rec.dispensedTo, outstanding: rec.outstanding } : null,
@@ -1116,12 +1116,14 @@
     const rec = { requestId: g.key, lines: g.lines.map(l => ({ batchNumber: l.batchNumber, expiryDate: l.expiryDate, qty: l.qtyDispensed })), qty: g.qty, unit: f.qtyUnit || "unit", drugName: f.drugName, patientName: f.patientName, regNo: regNos[f.patientId] || "", frequency: freqOf(ord), when: fmtWhen(g.at), by: f.dispensedByName || f.dispensedBy,
       total: rx ? rx.qtyPrescribed : null, dispensedTo: rx ? rx.qtyDispensed : null, outstanding: rx ? rx.qtyOutstanding : null };
     const card = $("recCard"); card.classList.remove("hidden"); card._no = PCD.receiptNo(g.key);
-    const paint = () => { card._text = recordText(rec); const t = card.querySelector(".recordtext"); if (t) t.textContent = card._text; };
+    const paint = () => { card._text = recordText(rec); card._no = PCD.receiptNo(g.key, rec.receiptNumber); const t = card.querySelector(".recordtext"); if (t) t.textContent = card._text; const h = card.querySelector("h2"); if (h) h.textContent = "Receipt " + card._no; };
     card.innerHTML = '<h2>Receipt ' + esc(card._no) + '</h2><div class="recordtext"></div>' + RECEIPT_BTNS + '<button type="button" class="btn-small btn-secondary" data-act="hclose" style="margin-top:10px;width:100%">Close</button>';
     paint(); card.scrollIntoView({ behavior: "smooth", block: "start" });
     getDoc(doc(db, "pc_patient_facility_links", f.patientId + "_" + facilityId)).then(s => { if (s.exists()) { regNos[f.patientId] = s.data().localRegNo || ""; rec.regNo = regNos[f.patientId]; paint(); } }).catch(() => {});
     // the money of this dispensing (one dispense_bills document per request); without it (offline with nothing saved, or no permission) the receipt says "not priced on this receipt"
-    getDoc(doc(db, "dispense_bills", g.key)).then(s => { if (s.exists()) { const x = s.data(); rec.bill = { unitPrice: x.unitPrice, total: x.total, paid: x.amountPaid, outstanding: x.amountOutstanding, status: x.paymentStatus, method: x.paymentMethod || "" }; paint(); } }).catch(() => {});
+    getDoc(doc(db, "dispense_bills", g.key)).then(s => { if (s.exists()) { const x = s.data(); rec.bill = { unitPrice: x.unitPrice, total: x.total, paid: x.amountPaid, outstanding: x.amountOutstanding, status: x.paymentStatus, method: x.paymentMethod || "" }; paint();
+      // an older receipt keeps the number it was written with (6 characters); new ones carry 8. The number is read from the receipt itself.
+      const rid0 = (x.receiptIds || [])[0]; if (rid0) getDoc(doc(db, "receipts", rid0)).then(r => { if (r.exists() && r.data().displayNumber) { rec.receiptNumber = r.data().displayNumber; paint(); } }).catch(() => {}); } }).catch(() => {});
     setTimeout(paint, 600);   // the business header may arrive a moment later
   }
 

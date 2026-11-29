@@ -51,6 +51,7 @@
     var b = bill({ qty: f.qty, unitPrice: f.unitPrice, amountPaid: f.amountPaid });
     return {
       bill: b,
+      accountId: f.customerId || ("dspca_" + f.patientId),   // the credit account this dispensing would use when a balance remains
       read: async function (tx, label) {
         if (b.outstanding <= 0) return { acct: null };
         var id = f.customerId || ("dspca_" + f.patientId);
@@ -72,7 +73,7 @@
           if (!st.acct.exists) tx.set(doc(db, "credit_accounts", credId), clean(Object.assign({}, money, { name: custName, phone: f.customerPhone || null, creditLimit: 0, createdAt: ts(), source: "dispensing", patientId: f.patientId })));
           else if (f.customerPhone) tx.update(doc(db, "credit_accounts", credId), { phone: f.customerPhone });
         }
-        var number = "D-" + String(rid).slice(0, 6).toUpperCase();
+        var number = "D-" + String(rid).slice(0, 8).toUpperCase();   // 8 characters for new receipts (older receipts keep their 6)
         parts.forEach(function (pt) {
           var frac = b.total > 0 ? pt.amount / b.total : 0;
           var q = r4(b.qty * frac);

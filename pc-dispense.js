@@ -172,42 +172,13 @@
   function localDay(asOf) { var d = asOf || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
   function clean(o) { var r = {}; Object.keys(o).forEach(function (k) { r[k] = o[k] === undefined ? null : o[k]; }); return r; }
 
-  // ---------------------------------------------------------------- THE TRANSACTION
-  /* tools: { db, doc, collection, runTransaction, serverTimestamp }  (the same Firebase wrappers every screen already gets from MC.api)
-     p: { businessId, facilityId, uid, userName, orderId, drugId, qty, requestId,
-          mode: "fefo"|"manual", picks, allowUnbatched, qtyPrescribedOverride, candidateBatchIds, asOf (Date), clientAt (ms),
-          source: "online"|"offline_replay", patientConfirmed, medicineConfirmed, localDay }
-   Returns { duplicate, lines[], rx{...}, stockTxnIds[] }. Throws PCDError for any business-rule failure. */
-  async function runDispense(tools, p) {
+  /* THE SHARED CORE: every rule check, the plan and every document written for one dispensing. Used by the transaction (runDispense, fresh server reads, absolute quantities)
+     and by the batch write (buildDispenseBatch, the page's own view, increment(-take) like Sales). S = { orderSnap, rxSnap, drugSnap, batchSnaps, hookState } (snapshot-like: exists(), data(), id).
+     w is a transaction or a write batch (set / update). inc = true writes batches.quantity and drugs.currentStockBase as increment(-n). Throws PCDError. */
+  function applyDispense(tools, w, S, p, qty, asOf, inc) {
     var doc = tools.doc, db = tools.db;
-    if (!p.requestId) throw PCDError("no_request_id", FRIENDLY.no_request_id);
-    if (!p.patientConfirmed || !p.medicineConfirmed) throw PCDError("not_confirmed", FRIENDLY.not_confirmed);
-    var qty = r4(p.qty);
-    if (!(qty > 0)) throw PCDError("bad_quantity", FRIENDLY.bad_quantity);
-    if (!p.drugId) throw PCDError("no_drug", FRIENDLY.no_drug);
-    var asOf = p.asOf || new Date();
-    var ids = (p.candidateBatchIds || []).slice();
-    var orderRef = doc(db, "pc_treatment_orders", p.orderId);
-    var rxRef = doc(db, "prescriptions", p.orderId);
-    var drugRef = doc(db, "drugs", p.drugId);
-    var firstRecRef = doc(db, "dispense_records", lineId(p.requestId, 0));
-
-    var label = function (step, promise) { return promise.catch(function (e) { if (e && !e.pcdStep && !e.pcd) e.pcdStep = step; throw e; }); };
-    var run;
-    try {
-    run = await tools.runTransaction(db, async function (tx) {
-      // ---- all reads first (each one is labelled so a refusal says exactly which document was denied)
-      var firstRec = await label("read dispense_records (duplicate check)", tx.get(firstRecRef));
-      if (firstRec.exists()) {
-        var fr = firstRec.data();
-        return { duplicate: true, rxId: p.orderId, group: p.requestId, qty: fr.groupQty != null ? fr.groupQty : fr.qtyDispensed };
-      }
-      var orderSnap = await label("read pc_treatment_orders", tx.get(orderRef)), rxSnap = await label("read prescriptions", tx.get(rxRef)), drugSnap = await label("read drugs", tx.get(drugRef));
-      var batchSnaps = [];
-      for (var i = 0; i < ids.length; i++) batchSnaps.push(await label("read batches", tx.get(doc(db, "batches", ids[i]))));
-      // optional extension (payment / credit): its reads must also happen before any write
-      var hookState = p.hook && p.hook.read ? await p.hook.read(tx, label) : null;
-
+    var orderRef = doc(db, "pc_treatment_orders", p.orderId), rxRef = doc(db, "prescriptions", p.orderId), drugRef = doc(db, "drugs", p.drugId);
+    var orderSnap = S.orderSnap, rxSnap = S.rxSnap, drugSnap = S.drugSnap, batchSnaps = S.batchSnaps, hookState = S.hookState;
       // ---- the prescription
       if (!orderSnap.exists()) throw PCDError("order_missing", FRIENDLY.order_missing);
       var order = orderSnap.data();
@@ -277,14 +248,14 @@
 
       plan.allocations.forEach(function (a, i) {
         var id = lineId(p.requestId, i);
-        if (a.batchId) tx.update(doc(db, "batches", a.batchId), { quantity: r4(num(byId[a.batchId].quantity) - a.qty) });
+        if (a.batchId) w.update(doc(db, "batches", a.batchId), { quantity: inc ? tools.increment(-a.qty) : r4(num(byId[a.batchId].quantity) - a.qty) });
         var tId = "dsp_" + id; txnIds.push(tId);
-        tx.set(doc(db, "stock_transactions", tId), clean({
+        w.set(doc(db, "stock_transactions", tId), clean({
           businessId: p.businessId, shopId: p.facilityId, drugId: p.drugId, drugName: drug.name, type: "DISPENSE", baseUnitsChange: -a.qty,
           note: "Dispensed to patient — prescription " + p.orderId + (a.batchNumber ? " (batch " + a.batchNumber + ")" : " (no batch record)"),
           batchId: a.batchId, cashier: p.userName || "", createdAt: tools.serverTimestamp(), prescriptionId: p.orderId, dispenseRequestId: p.requestId
         }));
-        tx.set(doc(db, "dispense_records", id), clean(Object.assign({}, stamp, {
+        w.set(doc(db, "dispense_records", id), clean(Object.assign({}, stamp, {
           id: id, prescriptionId: p.orderId, patientId: order.patientId, drugId: p.drugId, batchId: a.batchId,
           qtyDispensed: a.qty, dispensedBy: p.uid, dispensedAt: tools.serverTimestamp(), isSynced: true,
           // extra fields (additive to the contract)
@@ -294,7 +265,7 @@
           clientDispensedAt: p.clientAt || Date.now()
         })));
       });
-      tx.update(drugRef, { currentStockBase: r4(drugTotal - qty) });
+      w.update(drugRef, { currentStockBase: inc ? tools.increment(-qty) : r4(drugTotal - qty) });
       // cost of the stock issued (same costing as sales.html: batch cost, else the drug's wholesale price when there is no batch record)
       var per = num(drug.baseUnitsPerStock) || 1, cogs = 0;
       plan.allocations.forEach(function (a) {
@@ -304,12 +275,12 @@
       });
       cogs = Math.round(cogs * 100) / 100;
       if (p.handedOver) {
-        tx.set(doc(db, "dispense_handovers", p.requestId), clean(Object.assign({}, stamp, {
+        w.set(doc(db, "dispense_handovers", p.requestId), clean(Object.assign({}, stamp, {
           id: p.requestId, requestId: p.requestId, prescriptionId: p.orderId, patientId: order.patientId, handedOverBy: p.uid, handedOverByName: p.userName || "",
           handedOverAt: tools.serverTimestamp(), note: "handed over when dispensed"
         })));
       }
-      if (p.hook && p.hook.write) p.hook.write(tx, hookState, { order: order, drug: drug, plan: plan, qty: qty, stamp: stamp, costOfGoods: cogs, requestId: p.requestId, orderId: p.orderId, unit: unit });
+      if (p.hook && p.hook.write) p.hook.write(w, hookState, { order: order, drug: drug, plan: plan, qty: qty, stamp: stamp, costOfGoods: cogs, requestId: p.requestId, orderId: p.orderId, unit: unit });
 
       var rxBase = {
         qtyDispensed: newDispensed, qtyOutstanding: newOutstanding, status: status, lastDispensedAt: tools.serverTimestamp(), lastDispensedBy: p.uid, lastRequestId: p.requestId,
@@ -322,21 +293,60 @@
         if (rx.qtyUnknown === true) Object.assign(rxBase, { qtyPrescribed: prescribed, qtyUnknown: false, qtySetBy: "pharmacy" });
         if (!rx.drugId) Object.assign(rxBase, { drugId: p.drugId, drugName: drug.name });
       }
-      if (rx) tx.update(rxRef, rxBase);
-      else tx.set(rxRef, clean(Object.assign({}, stamp, rxBase, {
+      if (rx) w.update(rxRef, rxBase);
+      else w.set(rxRef, clean(Object.assign({}, stamp, rxBase, {
         id: p.orderId, orderId: p.orderId, patientId: order.patientId, patientName: order.patientName, encounterId: order.encounterId, encounterNo: order.encounterNo, planId: order.planId,
         drugId: p.drugId, drugName: drug.name, prescribedName: order.medicineName, formulation: order.formulation, strength: order.strength, route: order.route,
         dose: doseText(order), instructions: order.instructions, prescriberId: order.prescriberId, prescriberName: order.prescriberName, prescribedAt: order.prescribedAt,
         qtyPrescribed: prescribed, qtyUnit: unit, qtySetBy: qtySetBy, drugLinkedBy: order.medicineId ? "prescriber" : "pharmacist",
         orderVersion: order.version || 1, supersedes: order.supersedes || null, firstDispensedAt: tools.serverTimestamp(), qtyReturned: 0
       })));
-      tx.set(doc(db, "pc_audit_logs", "dispense_" + p.requestId), clean({
+      w.set(doc(db, "pc_audit_logs", "dispense_" + p.requestId), clean({
         businessId: p.businessId, facilityId: p.facilityId, schemaVersion: SCHEMA, createdBy: p.uid, createdAt: tools.serverTimestamp(), clientCreatedAt: p.clientAt || Date.now(),
         actorUid: p.uid, actorName: p.userName || "", action: subst ? "dispense.substitute" : "dispense.confirm", substitution: subst ? { reason: subst.reason, authorisedBy: subst.authorisedBy, prescribed: order.medicineName || null } : null, handedOver: !!p.handedOver, recordPath: "prescriptions/" + p.orderId, patientId: order.patientId, encounterId: order.encounterId || null,
         orderId: p.orderId, qty: qty, qtyOutstandingAfter: newOutstanding, drugId: p.drugId, batches: plan.allocations.map(function (a) { return a.batchNumber || "(none)"; }), source: p.source || "online", at: tools.serverTimestamp()
       }));
 
       return { duplicate: false, rxId: p.orderId, group: p.requestId, qty: qty, lines: plan.allocations, status: status, outstanding: newOutstanding, stockTxnIds: txnIds };
+  }
+
+  // ---------------------------------------------------------------- THE TRANSACTION
+  /* tools: { db, doc, collection, runTransaction, serverTimestamp }  (the same Firebase wrappers every screen already gets from MC.api)
+     p: { businessId, facilityId, uid, userName, orderId, drugId, qty, requestId,
+          mode: "fefo"|"manual", picks, allowUnbatched, qtyPrescribedOverride, candidateBatchIds, asOf (Date), clientAt (ms),
+          source: "online"|"offline_replay", patientConfirmed, medicineConfirmed, localDay }
+   Returns { duplicate, lines[], rx{...}, stockTxnIds[] }. Throws PCDError for any business-rule failure. */
+  async function runDispense(tools, p) {
+    var doc = tools.doc, db = tools.db;
+    if (!p.requestId) throw PCDError("no_request_id", FRIENDLY.no_request_id);
+    if (!p.patientConfirmed || !p.medicineConfirmed) throw PCDError("not_confirmed", FRIENDLY.not_confirmed);
+    var qty = r4(p.qty);
+    if (!(qty > 0)) throw PCDError("bad_quantity", FRIENDLY.bad_quantity);
+    if (!p.drugId) throw PCDError("no_drug", FRIENDLY.no_drug);
+    var asOf = p.asOf || new Date();
+    var ids = (p.candidateBatchIds || []).slice();
+    var orderRef = doc(db, "pc_treatment_orders", p.orderId);
+    var rxRef = doc(db, "prescriptions", p.orderId);
+    var drugRef = doc(db, "drugs", p.drugId);
+    var firstRecRef = doc(db, "dispense_records", lineId(p.requestId, 0));
+
+    var label = function (step, promise) { return promise.catch(function (e) { if (e && !e.pcdStep && !e.pcd) e.pcdStep = step; throw e; }); };
+    var run;
+    try {
+    run = await tools.runTransaction(db, async function (tx) {
+      // ---- all reads first (each one is labelled so a refusal says exactly which document was denied)
+      var firstRec = await label("read dispense_records (duplicate check)", tx.get(firstRecRef));
+      if (firstRec.exists()) {
+        var fr = firstRec.data();
+        return { duplicate: true, rxId: p.orderId, group: p.requestId, qty: fr.groupQty != null ? fr.groupQty : fr.qtyDispensed };
+      }
+      var orderSnap = await label("read pc_treatment_orders", tx.get(orderRef)), rxSnap = await label("read prescriptions", tx.get(rxRef)), drugSnap = await label("read drugs", tx.get(drugRef));
+      var batchSnaps = [];
+      for (var i = 0; i < ids.length; i++) batchSnaps.push(await label("read batches", tx.get(doc(db, "batches", ids[i]))));
+      // optional extension (payment / credit): its reads must also happen before any write
+      var hookState = p.hook && p.hook.read ? await p.hook.read(tx, label) : null;
+
+      return applyDispense(tools, tx, { orderSnap: orderSnap, rxSnap: rxSnap, drugSnap: drugSnap, batchSnaps: batchSnaps, hookState: hookState }, p, qty, asOf, false);
     });
     } catch (e) {
       // a refusal with no read label happened when the records were written together (one of the writes was refused)
@@ -344,6 +354,73 @@
       throw e;
     }
     return run;
+  }
+
+  // ---------------------------------------------------------------- THE BATCH WRITE (fast path, online and offline)
+  /* PCD.batchOps(params): the ONE builder of the batch write. PURE: no Firebase, no reads, nothing is sent. It returns the list of writes [{ op: "set" | "update", path, data }] that the page puts into one writeBatch
+     (buildDispenseBatch below does exactly that), so a rules test can run the same code with the real SDK sentinels. Everything that is a Firestore sentinel comes in through params.sentinels.
+     params: { businessId, facilityId, uid, userName, orderId, drugId, qty, requestId, mode: "fefo"|"manual", picks, allowUnbatched, qtyPrescribedOverride, asOf (Date), clientAt (ms), localDay,
+               patientConfirmed, medicineConfirmed, handedOver, substitution: { reason, authorisedBy },
+               sentinels: { serverTimestamp: function () {...}, increment: function (n) {...} },
+               finance: null | { qty, drugId, unitPrice, amountPaid, method, customerName, customerPhone, customerId, dueDate, patientId, businessId, facilityId, uid, userName } (the PCX.financeHook input),
+               view: { order, rx (the prescriptions document the page holds, or null), drug, batches[], firstRecordExists, pendingTaken ({ <batchId>: n, "": n }),
+                       credit: { listenerDelivered: bool, account: the credit account the page holds, or null } } }
+     Stock is written as increment(-take), like Sales. source is "device_batch". The prescription is an update when the view holds it and a create when it does not (the rules decide at sync).
+     A balance on credit needs the page's credit-account list: known account = update with the phone only; list delivered but account absent = create in full; list never delivered = refused here (never a blind create). Throws PCDError BEFORE anything is built. */
+  function snapOfDoc(id, data) { return { id: id, exists: function () { return !!data; }, data: function () { return data ? JSON.parse(JSON.stringify(data)) : undefined; } }; }
+  function batchOps(params) {
+    var p = params || {}, view = p.view || {}, sen = p.sentinels || {};
+    if (!p.requestId) throw PCDError("no_request_id", FRIENDLY.no_request_id);
+    if (!p.patientConfirmed || !p.medicineConfirmed) throw PCDError("not_confirmed", FRIENDLY.not_confirmed);
+    var qty = r4(p.qty);
+    if (!(qty > 0)) throw PCDError("bad_quantity", FRIENDLY.bad_quantity);
+    if (!p.drugId) throw PCDError("no_drug", FRIENDLY.no_drug);
+    if (typeof sen.serverTimestamp !== "function" || typeof sen.increment !== "function") throw PCDError("no_sentinels", "The batch write needs the server timestamp and increment values.");
+    if (view.firstRecordExists) return [];                                    // already written on this device: nothing to add
+    var taken = view.pendingTaken || {}, totalTaken = 0;
+    var batchSnaps = (view.batches || []).map(function (b) {
+      var c = JSON.parse(JSON.stringify(b)), t = num(taken[b.id]); c.quantity = r4(num(c.quantity) - t); totalTaken = r4(totalTaken + t); return snapOfDoc(b.id, c);
+    });
+    var drug = view.drug ? JSON.parse(JSON.stringify(view.drug)) : null;
+    if (drug) drug.currentStockBase = r4(num(drug.currentStockBase) - totalTaken - num(taken[""]));   // taken[""] = this device's own unsynced dispensing of stock with no batch record
+    var ops = [];
+    var tools = { db: null, doc: function (d, c, id) { return { path: c + "/" + id }; }, serverTimestamp: sen.serverTimestamp, increment: sen.increment,
+      writeBatch: function () { var w = { set: function (r, d) { ops.push({ op: "set", path: r.path, data: d }); return w; }, update: function (r, d) { ops.push({ op: "update", path: r.path, data: d }); return w; } }; return w; } };
+    var X = root.PCX || (typeof require === "function" ? require("./pc-dispense-ext.js") : null), hook = null, hookState = null;
+    if (p.finance) {
+      if (!X) throw PCDError("no_finance", "The money part of dispensing is not loaded.");
+      hook = X.financeHook(tools, p.finance);
+      if (hook.bill.outstanding > 0) {
+        var cr = view.credit || {}, id = hook.accountId;
+        if (cr.account) {
+          if (cr.account.businessId !== p.businessId || cr.account.shopId !== p.facilityId) throw PCDError("credit_account_other", "That credit account belongs to another shop.");
+          hookState = { acct: { id: id, exists: true } };
+        } else if (cr.listenerDelivered) hookState = { acct: { id: id, exists: false } };
+        else throw PCDError("credit_not_loaded", "The credit account list is not loaded on this device. Take full payment, or connect once and try again.");
+      }
+    }
+    var S = { orderSnap: snapOfDoc(p.orderId, view.order || null), rxSnap: snapOfDoc(p.orderId, view.rx || null), drugSnap: snapOfDoc(p.drugId, drug), batchSnaps: batchSnaps, hookState: hookState };
+    var q = Object.assign({}, p, { hook: hook, source: "device_batch" });
+    applyDispense(tools, tools.writeBatch(), S, q, qty, p.asOf || new Date(), true);
+    return ops;
+  }
+  /* The page's call: builds the ops with batchOps, puts them into ONE writeBatch, returns { ops, commit() }. Nothing is sent until commit() (offline, commit() resolves only when the server accepts it, as with Sales).
+     tools: { db, doc, serverTimestamp, writeBatch, increment }. */
+  function buildDispenseBatch(tools, params) {
+    if (!tools.writeBatch || !tools.increment) throw PCDError("no_batch_tools", "This page cannot write a batch.");
+    var ops = batchOps(Object.assign({}, params, { sentinels: { serverTimestamp: tools.serverTimestamp, increment: tools.increment } }));
+    var first = null, result = null;
+    var b = tools.writeBatch(tools.db);
+    ops.forEach(function (o) { var i = o.path.indexOf("/"), ref = tools.doc(tools.db, o.path.slice(0, i), o.path.slice(i + 1)); if (o.op === "set") b.set(ref, o.data); else b.update(ref, o.data); });
+    return { ops: ops, duplicate: ops.length === 0, requestId: params.requestId, commit: function () { return ops.length ? b.commit() : Promise.resolve(); } };
+  }
+
+  // stock that is below zero in the view (this device's own screen warns; nothing else is changed)
+  function belowZero(drug, batches) {
+    var out = [];
+    if (drug && num(drug.currentStockBase) < -1e-9) out.push({ kind: "medicine", id: drug.id || null, name: drug.name || "", qty: r4(num(drug.currentStockBase)) });
+    (batches || []).forEach(function (b) { if (num(b.quantity) < -1e-9) out.push({ kind: "batch", id: b.id || null, name: (b.batchNumber || "no batch number"), qty: r4(num(b.quantity)) }); });
+    return out;
   }
 
   /* Read-only access check (writes nothing). Tells the person which parts of the pharmacy they can and cannot reach.
@@ -546,16 +623,19 @@
   var RECEIPT_UNCONFIRMED = "NOT YET CONFIRMED by the server";
   var RECEIPT_REFUSED = "NOT ACCEPTED by the server - do not rely on this receipt";
   var FREQ_MISSING = "Frequency: not stated, ask the pharmacist";
-  function receiptNo(requestId) { return "D-" + String(requestId == null ? "" : requestId).slice(0, 6).toUpperCase(); }   // same number the money rows carry
+  function receiptNo(requestId, shown) {   // NEW receipts: "D-" + the first 8 characters of the request id (the number the money rows carry). An older receipt keeps the number it was written with: pass it as "shown" (the displayNumber, with or without the -P / -C part)
+    if (shown) return String(shown).replace(/-[PC]$/i, "");
+    return "D-" + String(requestId == null ? "" : requestId).slice(0, 8).toUpperCase();
+  }
   function money(n) { return Math.round(Number(n) || 0).toLocaleString("en-US"); }
-  // r = { businessName, branch, address, phone, requestId, when, by, patientName, regNo, state: "confirmed" | "pending" | "refused", refusedReason,
+  // r = { businessName, branch, address, phone, requestId, receiptNumber (an older receipt's own number), when, by, patientName, regNo, state: "confirmed" | "pending" | "refused", refusedReason,
   //       lines: [{ name, qty, unit, unitPrice, lineTotal, frequency, batches: [{ batchNumber, expiryDate, qty }] }], prescription: { prescribed, dispensed, outstanding } | null,
   //       bill: { total, paid, balance, method, statusText } | null }
   // While state is not "confirmed" the text says so at the top AND at the bottom, so a shared, saved or printed copy can never pass for a confirmed one.
   function receiptText(r) {
     r = r || {}; var L = [], flag = r.state === "pending" ? RECEIPT_UNCONFIRMED : r.state === "refused" ? RECEIPT_REFUSED + (r.refusedReason ? " (" + r.refusedReason + ")" : "") : "";
     [r.businessName, r.branch, r.address, r.phone].forEach(function (x) { if (x) L.push(String(x)); });
-    L.push("", "Receipt: " + receiptNo(r.requestId), "Date: " + (r.when || ""), "Dispensed by: " + (r.by || ""), "Patient: " + (r.patientName || "") + (r.regNo ? " (" + r.regNo + ")" : ""));
+    L.push("", "Receipt: " + receiptNo(r.requestId, r.receiptNumber), "Date: " + (r.when || ""), "Dispensed by: " + (r.by || ""), "Patient: " + (r.patientName || "") + (r.regNo ? " (" + r.regNo + ")" : ""));
     if (flag) L.push("", flag);
     L.push("---------------------------");
     (r.lines || []).forEach(function (l) {
@@ -570,7 +650,7 @@
       L.push("TOTAL: " + money(r.bill.total), "Paid: " + money(r.bill.paid) + (r.bill.paid > 0 && r.bill.method ? " (" + r.bill.method + ")" : ""), "Balance: " + money(r.bill.balance));
       L.push("Payment method: " + (r.bill.paid > 0 && r.bill.method ? r.bill.method : "none (nothing paid)"));
       if (r.bill.statusText) L.push("Payment status: " + r.bill.statusText);
-    } else L.push("TOTAL: not priced on this receipt");
+    } else L.push("TOTAL: not available on this device (the price could not be read)");
     L.push("", RECEIPT_KEEP);
     if (flag) L.push(flag);
     return L.join("\n");
@@ -583,6 +663,7 @@
     consumableRequest: consumableRequest, isConsumableItem: isConsumableItem, stockLine: stockLine,
     closeVisitWrites: closeVisitWrites, takeHomeVisit: takeHomeVisit,
     INGREDIENT_IGNORE: INGREDIENT_IGNORE, ingredientWords: ingredientWords, duplicateOrders: duplicateOrders, duplicateText: duplicateText,
+    batchOps: batchOps, buildDispenseBatch: buildDispenseBatch, applyDispense: applyDispense, belowZero: belowZero,
     receiptText: receiptText, receiptNo: receiptNo, RECEIPT_KEEP: RECEIPT_KEEP, RECEIPT_UNCONFIRMED: RECEIPT_UNCONFIRMED, RECEIPT_REFUSED: RECEIPT_REFUSED, FREQ_MISSING: FREQ_MISSING };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCD = api;
 })(typeof window !== "undefined" ? window : this);
