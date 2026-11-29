@@ -19,6 +19,16 @@
   function plain(o) { return JSON.parse(JSON.stringify(o)); }
   function docId(kind, key, version) { return KINDS[kind].prefix + key + "_v" + version; }
   function keyOk(k) { return /^[a-z0-9][a-z0-9_]{1,59}$/.test(k || ""); }
+  /* Imported ids are per FACILITY. A file key such as "fever_axillary_screen_gte_37_5" is the same text for every facility, and a document of another facility cannot be read, so a second facility importing the same file would collide with the first and never be able to import. The id therefore carries a short, stable tag made from the facility id: the same facility always gets the same ids (a repeat import creates nothing), a different facility gets different ones.
+     The tag is a hash, because a facility id can hold capitals (a key may not) and a readable prefix could collide after lower-casing. 12 characters: "f" + 11 base-36 digits. */
+  var IMPORT_KEY_MAX = 46;   // 60 (key limit) minus 12 (tag) minus 1 (underscore)
+  function facilityTag(facilityId) {
+    var s = String(facilityId === undefined || facilityId === null ? "" : facilityId), h1 = 0xdeadbeef, h2 = 0x41c6ce57, i, c, n;
+    for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    n = 4294967296 * (2097151 & h2) + (h1 >>> 0); var t = n.toString(36); while (t.length < 11) t = "0" + t; return "f" + t;
+  }
+  function importKey(facilityId, key) { return facilityTag(facilityId) + "_" + key; }
   function validate(kind, d) { return kind === "range" ? PCR.validate(d) : PCO.ruleErrors(d); }
 
   /* ---- form text -> typed fields. A blank box means "not set". A decimal comma is refused (1,5 could be read as 1500). */
@@ -170,6 +180,7 @@
   }
   function planImport(text, ctx, existingIds) {
     var out = { ok: false, fileErrors: [], items: [], counts: { create: 0, skip_exists: 0, invalid: 0 } }, j;
+    if (!ctx || typeof ctx.facilityId !== "string" || !ctx.facilityId) { out.fileErrors.push("No facility is selected, so nothing can be imported."); return out; }
     if (typeof text !== "string" || !text.trim()) { out.fileErrors.push("The file is empty."); return out; }
     if (text.length > MAX_IMPORT_BYTES) { out.fileErrors.push("The file is too large (over 1 MB)."); return out; }
     try { j = JSON.parse(text); } catch (x) { out.fileErrors.push("The file is not valid JSON, so nothing was read."); return out; }
@@ -185,7 +196,8 @@
       var bad = FORBIDDEN.filter(function (k) { return p[k] !== undefined; }); if (bad.length) { it.errors.push("Drafts only: these fields are not accepted in a file: " + bad.join(", ") + "."); return; }
       var form = copy(p); if (p.maxAgeMonthsInclusive !== undefined) { if (p.maxAgeMonths !== undefined) { it.errors.push("Give maxAgeMonths or maxAgeMonthsInclusive, not both."); return; } if (!isNum(p.maxAgeMonthsInclusive)) { it.errors.push("maxAgeMonthsInclusive must be a number."); return; } form.maxAgeMonths = p.maxAgeMonthsInclusive + 1; }
       if (!Number.isInteger(p.version) || p.version < 1) { it.errors.push("A whole version number of 1 or more is needed."); return; }
-      var proposal = plain(p); delete proposal.kind; var b = buildDraft(kind, form, ctx, { key: str(p.key), version: p.version, origin: "evidence_proposal", proposal: Object.assign(proposal, { reviewRequired: p.reviewRequired === true }) });
+      if (!/^[a-z0-9][a-z0-9_]{1,45}$/.test(str(p.key))) { it.errors.push("The key may only use lower-case letters, digits and underscores (2 to " + IMPORT_KEY_MAX + " characters in a file: the facility tag is added)."); return; }
+      var proposal = plain(p); delete proposal.kind; var b = buildDraft(kind, form, ctx, { key: importKey(ctx.facilityId, str(p.key)), version: p.version, origin: "evidence_proposal", proposal: Object.assign(proposal, { reviewRequired: p.reviewRequired === true }) });
       it.id = b.id; it.data = b.data; it.errors = b.errors.slice();
       if (it.errors.length) return;
       var full = KINDS[kind].coll + "/" + b.id;
@@ -199,6 +211,6 @@
   }
 
   var api = { KINDS: KINDS, STATUS_LABEL: STATUS_LABEL, LEVEL_OF: LEVEL_OF, normalise: normalise, buildDraft: buildDraft, editDraft: editDraft, nextVersion: nextVersion, formOf: formOf, reject: reject, retire: retire, approve: approve,
-    contextLine: contextLine, intervalText: intervalText, ruleText: ruleText, origin: origin, safeUrl: safeUrl, approvalLabel: approvalLabel, needsDecision: needsDecision, planImport: planImport, docId: docId, ageText: ageText };
+    contextLine: contextLine, intervalText: intervalText, ruleText: ruleText, origin: origin, safeUrl: safeUrl, approvalLabel: approvalLabel, needsDecision: needsDecision, planImport: planImport, docId: docId, facilityTag: facilityTag, importKey: importKey, IMPORT_KEY_MAX: IMPORT_KEY_MAX, ageText: ageText };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCA = api;
 })(typeof self !== "undefined" ? self : (typeof window !== "undefined" ? window : this));

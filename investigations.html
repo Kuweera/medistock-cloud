@@ -552,7 +552,7 @@
       setDoc(ref, Object.assign(stamp(), f)).catch(saveFailed);
       setDoc(doc(collection(db, "pc_audit_logs")), Object.assign({}, stamp(), { actorUid: me.id, actorName: myName, action: "catalogue.add", recordPath: "pc_inv_catalogue/" + ref.id, at: serverTimestamp() })).catch(() => {});
     }
-    $("doneMsg").className = "msg ok"; $("doneMsg").textContent = "Saved on this phone: " + f.name + ".";
+    $("doneMsg").className = "msg ok"; $("doneMsg").textContent = "Saved on this device: " + f.name + ".";
     closeForm();
   }
   function toggleItem(id) {
@@ -687,7 +687,7 @@
     else { const o = rMode === "version" ? { key: rEdit[PCA.KINDS[rKind].key], version: PCA.nextVersion(rKind, rEdit, rDocs[rKind]) } : {}; res = PCA.buildDraft(rKind, f, ctx, o); id = res.id; }
     if (!res.ok) { m.textContent = res.errors.join(" "); return; }
     setDoc(doc(db, coll, id), res.data).catch(saveFailed); audit(kindWord() + "." + (rMode === "edit" ? "edit" : "create"), coll + "/" + id);
-    rDone("Saved on this phone as a draft. It is not used until a reviewer approves it."); closeRForms();
+    rDone("Saved on this device as a draft. It is not used until a reviewer approves it."); closeRForms();
   }
 
   // ---- reviewer actions
@@ -713,7 +713,7 @@
       const res = PCA.approve(rKind, r, { reviewerCredential: $("rCred").value, approvalNote: $("rNote").value }, rDocs[rKind], ctx); if (!res.ok) { m.textContent = res.errors.join(" "); return; }
       const b = writeBatch(db); res.ops.forEach(o => b.update(doc(db, coll, o.id), o.patch)); b.commit().catch(saveFailed);
       res.ops.forEach((o, i) => audit(kindWord() + (i ? ".supersede" : ".approve"), coll + "/" + o.id, i ? {} : { selfApproved: res.selfApproved }));
-      rDone("Approved on this phone" + (res.replaces ? " (the previous version is replaced)" : "") + (res.selfApproved ? ". Recorded as self-approved." : ".")); closeRForms(); return;
+      rDone("Approved on this device" + (res.replaces ? " (the previous version is replaced)" : "") + (res.selfApproved ? ". Recorded as self-approved." : ".")); closeRForms(); return;
     }
     const need = t === "reject" ? can("ranges.approve") : (can("ranges.approve") || (r.approvalStatus === "draft" && can("ranges.manage"))); if (!need) { m.textContent = "You do not have permission to do this."; return; }
     const res = t === "reject" ? PCA.reject(r, $("rReasonTxt").value, ctx) : PCA.retire(r, $("rReasonTxt").value, ctx); if (!res.ok) { m.textContent = res.errors.join(" "); return; }
@@ -722,12 +722,13 @@
   }
 
   // ---- importer (drafts only)
-  const IMP_TEXT = { create: "Will be created as a draft", skip_exists: "Already exists: skipped, never overwritten", invalid: "Not imported", unchecked: "Could not check whether it exists (offline?): not imported" };
+  const IMP_TEXT = { create: "Will be created as a draft", skip_exists: "Already exists: skipped, never overwritten", invalid: "Not imported", unchecked: "Could not check whether it exists (offline?): not imported", refused: "The server refused to check this id, so it was not imported. The id may belong to another facility, or the server rules may be out of date." };
   function renderImp() {
     const pl = rPlan; let h = ""; if (pl.fileErrors.length) h += '<div class="msg err">' + esc(pl.fileErrors.join(" ")) + "</div>";
     if (pl.ok) {
-      const c = { create: 0, skip_exists: 0, invalid: 0, unchecked: 0 }; pl.items.forEach(i => { c[i.status] = (c[i.status] || 0) + 1; });
-      h += '<div class="hint2" style="margin-top:0;">' + esc(pl.items.length + " in the file. Drafts to create: " + c.create + ". Already there: " + c.skip_exists + ". Not imported: " + (c.invalid + c.unchecked) + ".") + "</div>";
+      const c = { create: 0, skip_exists: 0, invalid: 0, unchecked: 0, refused: 0 }; pl.items.forEach(i => { c[i.status] = (c[i.status] || 0) + 1; });
+      h += '<div class="hint2" style="margin-top:0;">' + esc(pl.items.length + " in the file. Drafts to create: " + c.create + ". Already there: " + c.skip_exists + ". Not imported: " + (c.invalid + c.unchecked + c.refused) + ".") + "</div>";
+      if (c.refused && !c.create && !c.skip_exists) h += '<div class="msg err">The server refused to check every item, so nothing can be imported. This is not a problem with the file. Ask the person who manages MediStock to check that the latest server rules are published, then try again.</div>';
       h += pl.items.map(i => '<div class="rbox"><b>' + esc((i.kind === "rule" ? "Alert rule " : "Range ") + i.label) + '</b><div class="rline">' + esc(IMP_TEXT[i.status] || i.status) + (i.errors.length ? ": " + esc(i.errors.join(" ")) : "") + "</div></div>").join("");
     }
     if (pl.ok && pl.notConfigured && pl.notConfigured.length) h += '<div class="rbox"><b>Not configured (' + pl.notConfigured.length + ')</b><div class="hint2" style="margin-top:4px;">These are listed only. No record is created and nothing is shown as normal for them. A clinician can add a range or rule when a source is available.</div>' + pl.notConfigured.map(x => '<div class="rline">' + esc(x.name) + (x.category ? " (" + esc(x.category) + ")" : "") + "</div>").join("") + "</div>";
@@ -742,15 +743,28 @@
     // the screen only knows what it has loaded: ask the server, item by item, before anything is written
     await Promise.all(rPlan.items.filter(i => i.status === "create").map(async i => {
       try { const sn = await getDocServerFirst(doc(db, i.coll, i.id)); if (sn.exists()) { i.status = "skip_exists"; i.data = null; } }
-      catch (e) { if (e && e.code === "permission-denied") { i.status = "skip_exists"; i.data = null; i.errors = ["This id is already used by another facility."]; } else { i.status = "unchecked"; i.data = null; } }
+      catch (e) { i.data = null; i.status = e && e.code === "permission-denied" ? "refused" : "unchecked"; }
     }));
     renderImp();
   }
   function confirmImport() {
     if (!can("ranges.manage") || !rPlan || !rPlan.ok) return; const list = rPlan.items.filter(i => i.status === "create" && i.data); if (!list.length) return;
-    for (let k = 0; k < list.length; k += 200) { const b = writeBatch(db); list.slice(k, k + 200).forEach(i => b.set(doc(db, i.coll, i.id), i.data)); b.commit().catch(saveFailed); }
-    audit("ranges.import", "pc_reference_ranges", { created: list.length, skipped: rPlan.items.length - list.length });
-    const n = list.length; closeRForms(); rDone(n + " draft" + (n === 1 ? "" : "s") + " saved on this phone. None is in use: a reviewer must check and approve each one.");
+    const n = list.length, word = n + " draft" + (n === 1 ? "" : "s"), them = n === 1 ? "it" : "them", skipped = rPlan.items.length - n;
+    $("rImpGo").classList.add("hidden"); rDone("", false);   // no second tap while it is being sent, and no old message left on screen
+    const msg = (t, bad) => { $("rImpMsg").className = "msg " + (bad ? "err" : "ok"); $("rImpMsg").textContent = t; };
+    msg(word + " saved on this device. Waiting for the server to accept " + them + (navigator.onLine === false ? ". There is no connection now: they will be sent when it returns, and the server may still refuse them." : "…"));
+    audit("ranges.import", "pc_reference_ranges", { requested: n, skipped: skipped });
+    const chunks = []; for (let k = 0; k < list.length; k += 200) chunks.push(list.slice(k, k + 200));
+    const sends = chunks.map(part => { const b = writeBatch(db); part.forEach(i => b.set(doc(db, i.coll, i.id), i.data)); return b.commit().then(() => part.length); });
+    Promise.allSettled(sends).then(res => {
+      const ok = res.reduce((t, r) => t + (r.status === "fulfilled" ? r.value : 0), 0), bad = res.find(r => r.status === "rejected");
+      if (!bad) { closeRForms(); rDone(word + " accepted by the server. None is in use: a reviewer must check and approve each one."); return; }
+      console.warn("import not accepted", bad.reason);
+      const why = bad.reason && bad.reason.code === "permission-denied" ? "the server refused it (you may not have permission, or the server rules do not allow it)" : (window.PCUX ? PCUX.friendlyError(bad.reason, "test") : "check your connection and try again");
+      audit("ranges.import.refused", "pc_reference_ranges", { requested: n, accepted: ok, code: String((bad.reason && bad.reason.code) || "") });
+      const text = (ok ? ok + " of " + word + " accepted. The rest were not accepted by the server: " : "Not accepted by the server. None of the " + word + " was saved: ") + why + (ok ? " Import the file again: drafts already saved are skipped." : " Nothing was imported.");
+      if (!$("rImpCard").classList.contains("hidden")) msg(text, true); else rDone(text, true);
+    });
   }
 
   function startRanges() {

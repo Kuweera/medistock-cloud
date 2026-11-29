@@ -512,8 +512,8 @@
     card.innerHTML = h;
     const g = id => $(id);
     if (g("collectBtn")) g("collectBtn").onclick = () => collect(o);
-    if (g("receiveBtn")) g("receiveBtn").onclick = () => step2(o, "received", "lab.receive", { receivedAt: serverTimestamp(), receivedBy: me.id, receivedByName: myName }, "Specimen received. Saved on this phone.");
-    if (g("acceptBtn")) g("acceptBtn").onclick = () => step2(o, "accepted", "lab.accept", { acceptedAt: serverTimestamp(), acceptedBy: me.id, acceptedByName: myName, specimenCondition: $("specCond").value.trim() }, "Specimen accepted. Saved on this phone.");
+    if (g("receiveBtn")) g("receiveBtn").onclick = () => step2(o, "received", "lab.receive", { receivedAt: serverTimestamp(), receivedBy: me.id, receivedByName: myName }, "Specimen received. Saved on this device.");
+    if (g("acceptBtn")) g("acceptBtn").onclick = () => step2(o, "accepted", "lab.accept", { acceptedAt: serverTimestamp(), acceptedBy: me.id, acceptedByName: myName, specimenCondition: $("specCond").value.trim() }, "Specimen accepted. Saved on this device.");
     if (g("rejectBtn")) g("rejectBtn").onclick = () => rejectSpecimen(o);
     if (g("processBtn")) g("processBtn").onclick = () => startProcessing(o);
     if (g("verifyBtn")) g("verifyBtn").onclick = () => verify(o, cur);
@@ -596,20 +596,20 @@
     if (code.indexOf("Other") === 0 && text.length < 3) { alert("Explain the reason."); return; }
     const reason = code.indexOf("Other") === 0 ? text : code + (text ? " — " + text : "");
     if (!window.confirm("Reject this specimen? This ends the request. The doctor will see the reason.")) return;
-    step2(o, "rejected", "lab.reject", { rejectedAt: serverTimestamp(), rejectedBy: me.id, rejectedByName: myName, rejectReason: reason, rejectCode: code }, "Specimen rejected. Saved on this phone.");
+    step2(o, "rejected", "lab.reject", { rejectedAt: serverTimestamp(), rejectedBy: me.id, rejectedByName: myName, rejectReason: reason, rejectCode: code }, "Specimen rejected. Saved on this device.");
   }
   function collect(o) {
     const sid = ($("sampleId") && $("sampleId").value.trim()) || "";
     const b = writeBatch(db);
     b.update(doc(db, "pc_inv_orders", o.id), { status: "collected", collectedAt: serverTimestamp(), collectedBy: me.id, collectedByName: myName, sampleId: sid, updatedAt: serverTimestamp(), updatedBy: me.id });
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.collect", { sampleId: sid }));
-    b.commit().catch(saveFailed); ok("Sample collected. Saved on this phone.");
+    b.commit().catch(saveFailed); ok("Sample collected. Saved on this device.");
   }
   function startProcessing(o) {
     const b = writeBatch(db);
     b.update(doc(db, "pc_inv_orders", o.id), { status: "processing", processingAt: serverTimestamp(), processingBy: me.id, processingByName: myName, updatedAt: serverTimestamp(), updatedBy: me.id });
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.process"));
-    b.commit().catch(saveFailed); ok("Processing started. Saved on this phone.");
+    b.commit().catch(saveFailed); ok("Processing started. Saved on this device.");
   }
   function saveResult(o, amend) {
     const m = $("rMsg"); m.className = "msg err"; m.textContent = "";
@@ -634,7 +634,7 @@
     b.update(doc(db, "pc_inv_orders", o.id), { status: "resulted", resultedAt: serverTimestamp(), resultedBy: me.id, resultedByName: myName, currentResultId: rid, updatedAt: serverTimestamp(), updatedBy: me.id });
     if (br.critical) b.set(doc(db, "pc_lab_alerts", rid), Object.assign(stamp(), { orderId: o.id, encounterId: o.encounterId, patientId: o.patientId, patientName: o.patientName || "", testName: o.name, resultId: rid, resultSummary: String(br.value).slice(0, 200), why: br.criticalWhy, status: "open" }));
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, amend ? "lab.result_amend" : "lab.result", { resultId: rid, amends: prev, reason: reason || null, critical: br.critical === true, refStates: ar.refApplied ? ar.refApplied.map(e => e.param + ":" + e.basis + "/" + e.state).join(",") : null, flagPicked: picked !== "none" && picked !== rb.flag }));
-    b.commit().catch(saveFailed); ok((amend ? "Corrected result" : "Result") + " saved on this phone. It still needs to be verified." + (br.critical ? " CRITICAL: now inform the doctor and record who was told." : ""));
+    b.commit().catch(saveFailed); ok((amend ? "Corrected result" : "Result") + " saved on this device. It still needs to be verified." + (br.critical ? " CRITICAL: now inform the doctor and record who was told." : ""));
   }
   function informClinician(o, alertId) {
     const who = (document.querySelector('[data-inf-who="' + alertId + '"]').value || "").trim(), how = document.querySelector('[data-inf-how="' + alertId + '"]').value;
@@ -642,7 +642,7 @@
     const b = writeBatch(db);
     b.update(doc(db, "pc_lab_alerts", alertId), { status: "informed", informedBy: me.id, informedByName: myName, informedAt: serverTimestamp(), informedPerson: who, informedHow: how, updatedAt: serverTimestamp(), updatedBy: me.id });
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.critical_informed", { resultId: alertId, informedPerson: who, how: how }));
-    b.commit().catch(saveFailed); ok("Recorded. Saved on this phone.");
+    b.commit().catch(saveFailed); ok("Recorded. Saved on this device.");
   }
   function verify(o, cur) {
     if (!cur || cur.status !== "unverified") return;
@@ -651,7 +651,7 @@
     b.update(doc(db, "pc_inv_results", cur.id), { status: "verified", verifiedAt: serverTimestamp(), verifiedBy: me.id, verifiedByName: myName, updatedAt: serverTimestamp(), updatedBy: me.id });
     b.update(doc(db, "pc_inv_orders", o.id), { status: "verified", verifiedAt: serverTimestamp(), verifiedBy: me.id, verifiedByName: myName, updatedAt: serverTimestamp(), updatedBy: me.id });
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.verify", { resultId: cur.id }));
-    b.commit().catch(saveFailed); ok("Result verified. Saved on this phone.");
+    b.commit().catch(saveFailed); ok("Result verified. Saved on this device.");
   }
   function resultError(o, cur) {
     const reason = (window.prompt("Why is this result wrong? (it stays on record, marked as entered in error; then enter a corrected result)") || "").trim();
@@ -665,7 +665,7 @@
     const b = writeBatch(db);
     b.update(doc(db, "pc_inv_orders", o.id), { status: "cancelled", cancelReason: reason, cancelledBy: me.id, cancelledByName: myName, cancelledAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: me.id });
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.cancel", { reason: reason }));
-    b.commit().catch(saveFailed); ok("Test cancelled. Saved on this phone.");
+    b.commit().catch(saveFailed); ok("Test cancelled. Saved on this device.");
   }
 
   // ---------- money ----------
@@ -701,7 +701,7 @@
     PCL.ledgerRows(o, bl, { businessId: businessId, shopId: facilityId, uid: me.id, userName: myName, customerId: bl.outstanding > 0 ? credId : null })
       .forEach(r => b.set(doc(db, "sales", r.id), Object.assign({}, r.data, { createdAt: serverTimestamp() })));
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.bill", { status: bl.status, price: bl.price, paid: bl.paid, outstanding: bl.outstanding }));
-    b.commit().catch(saveFailed); ok("Payment saved on this phone.");
+    b.commit().catch(saveFailed); ok("Payment saved on this device.");
   }
   function reverseBill(o) {
     if (!billDoc || billDoc.status === "reversed") return;
@@ -713,7 +713,7 @@
     const rv = PCL.reversalRows(o, billDoc, { businessId: businessId, shopId: facilityId, uid: me.id, userName: myName }, reason);
     rv.rows.forEach(r => b.set(doc(db, "sales", r.id), Object.assign({}, r.data, { createdAt: serverTimestamp() })));
     b.set(doc(collection(db, "pc_audit_logs")), audit(o, "lab.bill_reverse", { reason: reason, cashToReturn: rv.cashToReturn }));
-    b.commit().catch(saveFailed); ok("Bill reversed. Saved on this phone." + (rv.cashToReturn > 0 ? " Hand back " + rv.cashToReturn + " in cash to the patient: it has been taken off the cash position." : ""));
+    b.commit().catch(saveFailed); ok("Bill reversed. Saved on this device." + (rv.cashToReturn > 0 ? " Hand back " + rv.cashToReturn + " in cash to the patient: it has been taken off the cash position." : ""));
   }
 
   // ---------- wiring ----------
