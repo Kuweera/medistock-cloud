@@ -20,11 +20,11 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
     const t = await p.f.locator("#actCard .recordtext").innerText();
     const order = ["TEST Health Ltd", "Test Clinic Pharmacy", "TEST Street 5, Falkenstein", "0700 111 222", "Receipt: D-", "Date:", "Dispensed by:", "Paracetamol 500mg", "Frequency: Every 8 hours, 15 doses", "TOTAL: 150", "Paid: 150", "Balance: 0", "Payment method:", "Dispensing does not mean the medicine was given."];
     order.forEach((s, i) => { assert.ok(t.indexOf(s) >= 0, "missing: " + s + "\n" + t); if (i) assert.ok(t.indexOf(s) > t.indexOf(order[i - 1]), "out of order: " + s); });
-    assert.match(t, /5 \w+\(s\) x 30 = 150/); assert.doesNotMatch(t, /NOT YET CONFIRMED/); assert.equal(await p.f.locator("#actCard", { hasText: "not synced yet" }).count(), 0, "no sync mark on a confirmed receipt");
+    assert.match(t, /Receipt: D-[0-9A-F]{8}\n/, "new receipts carry 8 characters"); assert.match(t, /5 \w+\(s\) x 30 = 150/); assert.doesNotMatch(t, /NOT YET CONFIRMED/); assert.equal(await p.f.locator("#actCard", { hasText: "not synced yet" }).count(), 0, "no sync mark on a confirmed receipt");
     const btns = await p.f.locator('#actCard [data-act^="r"]').allInnerTexts(); assert.deepEqual(btns, ["Share", "Download text", "Save PDF", "Print"], "the four buttons, in this order");
     for (const a of ["rshare", "rtext", "rpdf", "rprint"]) await p.f.locator('#actCard [data-act="' + a + '"]').click(); await p.page.waitForTimeout(300);
     const out = await p.out(); assert.deepEqual(out.map(o => o[0]), ["share", "text", "pdf", "print"]); out.forEach(o => assert.equal(o[1], t, "each helper gets exactly the receipt shown"));
-    assert.match(out[1][2], /^Receipt-D-[0-9A-F]{6}\.txt$/); assert.equal(out[1][3], "text/plain"); assert.match(out[2][2], /^Receipt-D-[0-9A-F]{6}$/);
+    assert.match(out[1][2], /^Receipt-D-[0-9A-F]{8}\.txt$/); assert.equal(out[1][3], "text/plain"); assert.match(out[2][2], /^Receipt-D-[0-9A-F]{8}$/);
     assert.equal(await p.f.locator('#actCard [data-act="rtext"]').innerText(), "Download text"); assert.doesNotMatch(await p.f.locator("#actCard").innerText(), /Save to Phone/i);
     // the dispensing wrote no administration record
     assert.equal((await p.page.evaluate(() => window.__db.all("pc_mar_records").length)), 0); assert.equal((await p.page.evaluate(() => window.__db.all("pc_treatment_events").length)), 0);
@@ -35,6 +35,10 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
     const h = await p.f.locator("#recCard .recordtext").innerText(); assert.match(h, /TEST Health Ltd/); assert.match(h, /Receipt: D-/); assert.match(h, /TOTAL: 150/); assert.match(h, /Frequency: Every 8 hours, 15 doses/); assert.doesNotMatch(h, /NOT YET CONFIRMED/);
     assert.deepEqual(await p.f.locator('#recCard [data-act^="r"]').allInnerTexts(), ["Share", "Download text", "Save PDF", "Print"]);
     await p.f.locator('#recCard [data-act="rshare"]').click(); await p.page.waitForTimeout(200); assert.equal((await p.out()).pop()[1], h);
+    // an OLDER receipt keeps its own 6-character number in History (the receipt document says which number it carries)
+    await p.page.evaluate(() => { const k = Array.from(window.__db.store.keys()).find(x => x.startsWith("receipts/dsprc_") && x.endsWith("_p")); const v = window.__db.store.get(k); v.displayNumber = "D-ABC123"; window.__db.store.set(k, v); });
+    await p.f.locator('#recCard [data-act="hclose"]').click(); await p.f.locator("#hList .pt").first().click(); await p.f.locator("#recCard .recordtext").waitFor(); await p.page.waitForTimeout(900);
+    assert.match(await p.f.locator("#recCard .recordtext").innerText(), /Receipt: D-ABC123\n/); assert.match(await p.f.locator("#recCard h2").innerText(), /Receipt D-ABC123$/);
     await p.ctx.close(); }
 
   // 3. no frequency on the order
