@@ -159,6 +159,7 @@
     out.reference = rr; out.referenceLine = PCR.describe(rr);
     // 3. alert rules: applicable ones, the most specific per group, then what fires
     var all = (inp.alerts || []).filter(function (r) { return same(r, subj); }), approved = all.filter(function (r) { return r.approvalStatus === "approved"; }), pendingAlerts = all.some(PCR.isPending);
+    var alertNotYet = approved.some(function (r) { var f = PCR.failures(r, cx.ctx); return f.length > 0 && f.every(function (x) { return x === "not_yet_effective"; }); });
     var applicable = [], blocked = [];
     approved.forEach(function (r) { var f = PCR.failures(r, cx.ctx); if (!f.length) applicable.push(r); else if (PCR.onlyMissing(f)) blocked.push({ r: r, f: f }); });
     var byGroup = {}, active = [], alertConflict = false;
@@ -198,6 +199,7 @@
       else { out.state = "normal"; out.tone = TONE.normal; out.statusLine = "Within configured reference interval."; if (rr.boundaryNote && (v === rr.min || v === rr.max)) { out.boundary = rr.boundaryNote; out.statusLine += " This value is exactly at a limit of the interval: " + rr.boundaryNote; } }
     } else if (rr.state === "range") { out.state = "not_configured"; out.tone = TONE.not_configured; out.statusLine = "The configured reference is text only, so no automatic interpretation is given. " + PCR.describe(rr); }
     else if (isMissingReason(rr.reason)) { out.state = "context_required"; out.tone = "info"; out.needs = needsOfReason(rr, out.needs); out.statusLine = "More information is needed to interpret this result: " + rr.reasonText; }
+    else if (rr.notYetEffective || alertNotYet) { out.state = "not_configured"; out.tone = TONE.not_configured; out.statusLine = "Reference range not configured. " + (rr.notYetEffective ? "The reference range recorded for this test is not in effect yet." : "An alert rule for this measurement is approved but not in effect yet.") + " The result is recorded without interpretation."; }
     else if (rr.pendingExists || pendingAlerts) { out.state = "pending_review"; out.tone = TONE.pending_review; out.statusLine = "A proposed reference range or rule exists but has not been approved. No interpretation is given. The result is recorded as entered."; }
     else { out.state = "not_configured"; out.tone = TONE.not_configured; out.statusLine = (rr.reason && rr.reason !== "no_range" ? "Reference range not configured. " + rr.reasonText : "Reference range not configured. The result is recorded without interpretation."); }
     return finish(out, inp, rr);

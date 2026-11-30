@@ -120,11 +120,12 @@
      contextMissing lists context that was not stated and that a MORE SPECIFIC approved range needs. The laboratory screens show it as a note; the observation engine treats it as "context required". */
   function resolve(inp) {
     inp = inp || {}; var cx = contextOf(inp), date = cx.ctx.date, age = cx.age, ctx = cx.ctx;
-    var out = { basis: "unavailable", state: "unavailable", reason: "no_range", reasonText: WHY.no_range, rangeId: null, rangeKey: null, rangeVersion: null, min: null, max: null, text: "", unit: ctx.unit, source: "", reviewOverdue: false, contextRangesExist: false, pendingExists: false, contextMissing: [],
+    var out = { basis: "unavailable", state: "unavailable", reason: "no_range", reasonText: WHY.no_range, rangeId: null, rangeKey: null, rangeVersion: null, min: null, max: null, text: "", unit: ctx.unit, source: "", reviewOverdue: false, contextRangesExist: false, pendingExists: false, notYetEffective: false, contextMissing: [],
       ageMonths: age.months, ageBasis: age.basis, sex: ctx.sex, pregnancy: ctx.pregnancy, lactation: ctx.lactation, setting: ctx.setting, resolvedAt: date, flagAllowed: false };
     var same = function (r) { return r && r.subjectType === inp.subjectType && r.subjectId === inp.subjectId && str(r.paramKey) === str(inp.paramKey); };
     var all = (inp.ranges || []).filter(same), mine = all.filter(function (r) { return r.approvalStatus === "approved"; });
     out.contextRangesExist = mine.length > 0; out.pendingExists = all.some(isPending);
+    out.notYetEffective = mine.some(function (r) { var f = failures(r, ctx); return f.length > 0 && f.every(function (x) { return codeOf(x) === "not_yet_effective"; }); });   // approved and otherwise fitting, but its effective day has not come: said as such, not as "a proposal awaits approval"
     var fits = [], fails = {}, partial = [];
     mine.forEach(function (r) { var f = failures(r, ctx); if (!f.length) fits.push(r); else { f.forEach(function (x) { fails[codeOf(x)] = true; }); if (onlyMissing(f)) partial.push({ r: r, f: f }); } });
     var chosenSpec = -1;

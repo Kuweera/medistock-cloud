@@ -119,11 +119,26 @@
   }
   /* approve(kind, existing, stamp, all, ctx) -> { ok, errors, warnings, selfApproved, ops:[{id, patch}] }. The previous approved version of the same key (lower version) is replaced in the same commit.
      Self-approval is NOT blocked: it is recorded (selfApproved) and shown with a clear label. */
+  /* Today as YYYY-MM-DD on THIS device (the engine compares an effective date with the day of the visit, also on the device). */
+  function todayIso(now) { var d = new Date(typeof now === "number" ? now : Date.now()), p = function (n) { return (n < 10 ? "0" : "") + n; }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
+  /* The two dates are the REVIEWER's decision, taken on the approve form, and written in the same patch as the approval (rules v32). An imported draft has none.
+     Field problems are returned in fieldErrors so the screen can show each one beside its own field. */
+  function approvalDates(existing, stamp) {
+    var fe = {}, eff = stamp && stamp.effectiveDate !== undefined ? str(stamp.effectiveDate) : str(existing.effectiveDate), rev = stamp && stamp.reviewDate !== undefined ? str(stamp.reviewDate) : str(existing.reviewDate);
+    if (!eff) fe.effectiveDate = "Choose the day this starts to be used (Effective from).";
+    else if (!PCR.isIso(eff)) fe.effectiveDate = "This is not a valid date. Use the form YYYY-MM-DD, for example 2026-12-01.";
+    else if (+eff.slice(0, 4) < 2000 || +eff.slice(0, 4) > 2100) fe.effectiveDate = "Check the year: it should be between 2000 and 2100.";
+    if (rev) { if (!PCR.isIso(rev)) fe.reviewDate = "This is not a valid date. Use the form YYYY-MM-DD."; else if (!fe.effectiveDate && rev < eff) fe.reviewDate = "The review date cannot be before the effective date."; }
+    else if (str(existing.reviewDate)) fe.reviewDate = "This draft already has a review date (" + str(existing.reviewDate) + "). Change it here. To remove it, use Edit first: it cannot be removed while approving.";
+    return { eff: eff, rev: rev, fieldErrors: fe };
+  }
   function approve(kind, existing, stamp, all, ctx) {
     var K = KINDS[kind], e = [], warnings = [];
-    if (!existing || existing.approvalStatus !== "draft") return { ok: false, errors: ["Only a draft can be approved."], warnings: [], ops: [] };
-    validate(kind, existing).forEach(function (m) { e.push(m); });
-    if (!PCR.isIso(str(existing.effectiveDate))) e.push("An effective date is needed to approve.");   // approvalErrors() is for ranges only; the rules need this for both
+    if (!existing || existing.approvalStatus !== "draft") return { ok: false, errors: ["Only a draft can be approved."], fieldErrors: {}, warnings: [], ops: [] };
+    var dt = approvalDates(existing, stamp), noDates = Object.assign({}, existing); delete noDates.effectiveDate; delete noDates.reviewDate;
+    validate(kind, noDates).forEach(function (m) { e.push(m); });
+    Object.keys(dt.fieldErrors).forEach(function (k) { e.push(dt.fieldErrors[k]); });
+    var today = (ctx && ctx.today) || todayIso(ctx && ctx.now), future = !dt.fieldErrors.effectiveDate && dt.eff > today;
     PCR.approvalStampErrors(stamp).forEach(function (m) { e.push(m); });
     var prev = null;
     (all || []).forEach(function (r) {
@@ -135,12 +150,13 @@
       if (kind === "range" && PCR.conflictRisk(existing, r)) warnings.push("This may overlap the approved " + (r.sourceTitle || r.source || "range") + ". Two equally specific ranges give a visible conflict and no flag. Check the age, sex and context.");
     });
     var self = existing.createdBy === ctx.uid;
-    if (e.length) return { ok: false, errors: e, warnings: warnings, selfApproved: self, replaces: prev ? docId(kind, prev[K.key], prev.version) : "", ops: [] };
-    var  patch = Object.assign({ approvalStatus: "approved", approvedBy: ctx.uid, approvedByName: ctx.name || "", approvedAt: ctx.ts, selfApproved: self, reviewerCredential: str(stamp.reviewerCredential) }, who(ctx));
+    if (e.length) return { ok: false, errors: e, fieldErrors: dt.fieldErrors, notYetEffective: future, warnings: warnings, selfApproved: self, replaces: prev ? docId(kind, prev[K.key], prev.version) : "", ops: [] };
+    var  patch = Object.assign({ approvalStatus: "approved", effectiveDate: dt.eff, approvedBy: ctx.uid, approvedByName: ctx.name || "", approvedAt: ctx.ts, selfApproved: self, reviewerCredential: str(stamp.reviewerCredential) }, who(ctx));
+    if (dt.rev) patch.reviewDate = dt.rev;
     if (str(stamp.approvalNote)) patch.approvalNote = str(stamp.approvalNote);
     var id = docId(kind, existing[K.key], existing.version), ops = [{ id: id, patch: patch }];
     if (prev) ops.push({ id: docId(kind, prev[K.key], prev.version), patch: Object.assign({ approvalStatus: "superseded", supersededBy: id }, who(ctx)) });
-    return { ok: true, errors: [], warnings: warnings, selfApproved: self, replaces: prev ? docId(kind, prev[K.key], prev.version) : "", ops: ops };
+    return { ok: true, errors: [], fieldErrors: {}, notYetEffective: future, effectiveDate: dt.eff, reviewDate: dt.rev, warnings: warnings, selfApproved: self, replaces: prev ? docId(kind, prev[K.key], prev.version) : "", ops: ops };
   }
 
   /* ---- list lines (plain text; the screen escapes them) */
@@ -211,6 +227,6 @@
   }
 
   var api = { KINDS: KINDS, STATUS_LABEL: STATUS_LABEL, LEVEL_OF: LEVEL_OF, normalise: normalise, buildDraft: buildDraft, editDraft: editDraft, nextVersion: nextVersion, formOf: formOf, reject: reject, retire: retire, approve: approve,
-    contextLine: contextLine, intervalText: intervalText, ruleText: ruleText, origin: origin, safeUrl: safeUrl, approvalLabel: approvalLabel, needsDecision: needsDecision, planImport: planImport, docId: docId, facilityTag: facilityTag, importKey: importKey, IMPORT_KEY_MAX: IMPORT_KEY_MAX, ageText: ageText };
+    contextLine: contextLine, intervalText: intervalText, ruleText: ruleText, origin: origin, safeUrl: safeUrl, approvalLabel: approvalLabel, needsDecision: needsDecision, planImport: planImport, docId: docId, todayIso: todayIso, approvalDates: approvalDates, facilityTag: facilityTag, importKey: importKey, IMPORT_KEY_MAX: IMPORT_KEY_MAX, ageText: ageText };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCA = api;
 })(typeof self !== "undefined" ? self : (typeof window !== "undefined" ? window : this));

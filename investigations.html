@@ -105,6 +105,9 @@
   }
 
   /* ===== Users page ===== */
+  .ferr{color:#b3261e;font-size:13px;margin-top:4px;font-weight:600;min-height:0;}
+  .ferr:empty{display:none;}
+  .inerr{border-color:#b3261e !important;}
   .rbox,.rbox b,.rline,.op-name span{overflow-wrap:anywhere;min-width:0;}   /* 3e: long rule keys and source texts wrap instead of widening the phone screen */
   .hidden{display:none !important;}
   .btn-small{padding:8px 12px; font-size:13px;}
@@ -390,6 +393,11 @@
       <h2 id="rATitle"></h2>
       <div id="rASummary" class="rline" style="margin-top:0;"></div>
       <div id="rAWarn"></div>
+      <div id="rADates" class="hidden">
+        <div class="r2"><div><label for="rAEff">Effective from * (needed to approve)</label><input type="text" id="rAEff" placeholder="YYYY-MM-DD" autocomplete="off" inputmode="numeric" maxlength="10"><div class="ferr" id="rAEffErr" role="alert"></div></div>
+        <div><label for="rARev">Review by (optional)</label><input type="text" id="rARev" placeholder="YYYY-MM-DD" autocomplete="off" inputmode="numeric" maxlength="10"><div class="ferr" id="rARevErr" role="alert"></div></div></div>
+        <div class="hint2" id="rAFuture" style="margin-top:6px;"></div>
+      </div>
       <div id="rACred"><label>Who you are as a reviewer * (for example your clinical role)</label><input type="text" id="rCred" maxlength="100" autocomplete="off"><label>Note (optional)</label><textarea class="rt" id="rNote" maxlength="500"></textarea></div>
       <div id="rAReason" class="hidden"><label id="rAReasonLbl">Reason *</label><textarea class="rt" id="rReasonTxt" maxlength="500"></textarea></div>
       <button class="btn-primary" id="rAGo" type="button"></button>
@@ -695,25 +703,43 @@
     closeRForms(); rAct = { type: type, doc: r }; const K = rKind, ap = type === "approve", w = { approve: "Approve", reject: "Reject", retire: r.approvalStatus === "draft" ? "Discard" : "Retire" }[type];
     $("rATitle").textContent = w + " " + (K === "range" ? "range" : "rule") + ": " + subjName(r) + " v" + r.version; $("rAMsg").textContent = ""; V("rCred", ""); V("rNote", ""); V("rReasonTxt", "");
     $("rACred").classList.toggle("hidden", !ap); $("rAReason").classList.toggle("hidden", ap);
+    $("rADates").classList.toggle("hidden", !ap); clearDateErrors(); V("rAEff", ap ? (r.effectiveDate || "") : ""); V("rARev", ap ? (r.reviewDate || "") : ""); if (ap) showFuture();   // empty unless an editor already chose a date: never today by default
     $("rASummary").textContent = (K === "range" ? PCA.intervalText(r) : PCA.ruleText(r)) + " · " + PCA.contextLine(r) + " · Source: " + (r.source || r.sourceTitle || "");
     let warn = "";
     if (ap) {
-      const pre = PCA.approve(K, r, { reviewerCredential: "xx" }, rDocs[K], rCtx());
+      const pre = PCA.approve(K, r, { reviewerCredential: "xx", effectiveDate: r.effectiveDate || "x", reviewDate: r.reviewDate || "" }, rDocs[K], rCtx());   // the dates are asked for in the form below, so they are not repeated here
       if (pre.selfApproved) warn += '<div class="rwarn">You created this draft. Approving it yourself is allowed, but it is recorded as self-approved and shown that way. A second person should check it.</div>';
       if (pre.replaces) warn += '<div class="rwarn">Approving this replaces the version now in use. Both changes are saved together.</div>';
-      (pre.warnings || []).forEach(x => { warn += '<div class="rwarn">' + esc(x) + "</div>"; }); pre.errors.forEach(x => { warn += '<div class="rwarn">' + esc(x) + "</div>"; });
+      (pre.warnings || []).forEach(x => { warn += '<div class="rwarn">' + esc(x) + "</div>"; }); pre.errors.filter(x => x !== "This is not a valid date. Use the form YYYY-MM-DD, for example 2026-12-01.").forEach(x => { warn += '<div class="rwarn">' + esc(x) + "</div>"; });
       $("rAGo").textContent = "Approve (a clinical attestation)";
     } else { $("rAReasonLbl").textContent = "Reason * (at least 3 characters)"; $("rAGo").textContent = w; }
     $("rAWarn").innerHTML = warn; $("rActCard").classList.remove("hidden"); $("rActCard").scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  function clearDateErrors() { ["rAEff", "rARev"].forEach(id => { $(id).classList.remove("inerr"); $(id + "Err").textContent = ""; }); }
+  /* A calm note under the dates: what the chosen day means. A day in the future is allowed; until then the item is approved but NOT used. */
+  function showFuture() {
+    const eff = $("rAEff").value.trim(), n = $("rAFuture"), base = "The item is used for readings taken on the effective day or later. Choose a day in the future if it should not start yet.";
+    if (rKind && PCR.isIso(eff) && eff > PCA.todayIso()) n.textContent = base + " This day is in the future: the item will be approved, but it is NOT used until " + eff + ". Until then " + (rKind === "range" ? 'a reading shows "Reference range not configured… not in effect yet"' : "the rule does not run and the reading says it is not in effect yet") + ", never \"normal\".";
+    else n.textContent = base;
+  }
   function confirmAct() {
     const t = rAct.type, r = rAct.doc, ctx = rCtx(), coll = RK[rKind], m = $("rAMsg"); m.className = "msg err";
     if (t === "approve") {
+      clearDateErrors(); m.textContent = "";
       if (!can("ranges.approve")) { m.textContent = "You do not have permission to approve."; return; }
-      const res = PCA.approve(rKind, r, { reviewerCredential: $("rCred").value, approvalNote: $("rNote").value }, rDocs[rKind], ctx); if (!res.ok) { m.textContent = res.errors.join(" "); return; }
-      const b = writeBatch(db); res.ops.forEach(o => b.update(doc(db, coll, o.id), o.patch)); b.commit().catch(saveFailed);
-      res.ops.forEach((o, i) => audit(kindWord() + (i ? ".supersede" : ".approve"), coll + "/" + o.id, i ? {} : { selfApproved: res.selfApproved }));
-      rDone("Approved on this device" + (res.replaces ? " (the previous version is replaced)" : "") + (res.selfApproved ? ". Recorded as self-approved." : ".")); closeRForms(); return;
+      const res = PCA.approve(rKind, r, { reviewerCredential: $("rCred").value, approvalNote: $("rNote").value, effectiveDate: $("rAEff").value.trim(), reviewDate: $("rARev").value.trim() }, rDocs[rKind], ctx);
+      if (!res.ok) {
+        const fe = res.fieldErrors || {}; if (fe.effectiveDate) { $("rAEff").classList.add("inerr"); $("rAEffErr").textContent = fe.effectiveDate; } if (fe.reviewDate) { $("rARev").classList.add("inerr"); $("rARevErr").textContent = fe.reviewDate; }
+        const others = res.errors.filter(x => x !== fe.effectiveDate && x !== fe.reviewDate); m.textContent = others.join(" ") || "Check the highlighted field.";
+        const first = fe.effectiveDate ? "rAEff" : fe.reviewDate ? "rARev" : ""; if (first) { $(first).focus(); $(first).scrollIntoView({ block: "center" }); } return;
+      }
+      const b = writeBatch(db); res.ops.forEach(o => b.update(doc(db, coll, o.id), o.patch));
+      rDone("Approval saved on this device. Waiting for the server to accept it…" + (navigator.onLine === false ? " There is no connection: it will be sent when the connection returns, and the server may still refuse it." : ""));
+      b.commit().then(() => {
+        res.ops.forEach((o, i) => audit(kindWord() + (i ? ".supersede" : ".approve"), coll + "/" + o.id, i ? {} : { selfApproved: res.selfApproved, effectiveDate: res.effectiveDate }));
+        rDone("Approved and accepted by the server" + (res.replaces ? " (the previous version is replaced)" : "") + (res.selfApproved ? ". Recorded as self-approved." : ".") + (res.notYetEffective ? " It is not used until " + res.effectiveDate + "." : " It is in use from " + res.effectiveDate + "."));
+      }, err => { console.warn("approve not accepted", err); rDone("Not accepted by the server. It is still a draft and is not in use: " + (err && err.code === "permission-denied" ? "the server refused it (you may not have permission, or the server rules do not allow it)." : (window.PCUX ? PCUX.friendlyError(err, "test") : "check your connection and try again.")), true); });
+      closeRForms(); return;
     }
     const need = t === "reject" ? can("ranges.approve") : (can("ranges.approve") || (r.approvalStatus === "draft" && can("ranges.manage"))); if (!need) { m.textContent = "You do not have permission to do this."; return; }
     const res = t === "reject" ? PCA.reject(r, $("rReasonTxt").value, ctx) : PCA.retire(r, $("rReasonTxt").value, ctx); if (!res.ok) { m.textContent = res.errors.join(" "); return; }
@@ -775,6 +801,7 @@
   }
   $("tabTests").onclick = () => showArea("tests"); $("tabRanges").onclick = () => showArea("ranges"); $("kRange").onclick = () => setKind("range"); $("kRule").onclick = () => setKind("rule");
   $("rStatus").addEventListener("change", renderR); $("rQ").addEventListener("input", renderR);
+  $("rAEff").oninput = () => { $("rAEff").classList.remove("inerr"); $("rAEffErr").textContent = ""; showFuture(); }; $("rARev").oninput = () => { $("rARev").classList.remove("inerr"); $("rARevErr").textContent = ""; };
   $("rNewBtn").onclick = () => openRForm("new", null); $("rCancelBtn").onclick = closeRForms; $("rSaveBtn").onclick = saveR; $("rACancel").onclick = closeRForms; $("rAGo").onclick = confirmAct; $("rImpCancel").onclick = closeRForms; $("rImpGo").onclick = confirmImport;
   $("rImportBtn").onclick = () => { $("rFile").value = ""; $("rFile").click(); }; $("rFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; if (f) readImport(f); });
   $("rSubType").addEventListener("change", () => { $("rUnit").dataset.touched = ""; fillSubjects(""); }); $("rSubject").addEventListener("change", () => { $("rUnit").dataset.touched = ""; fillParams(); }); $("rParam").addEventListener("change", () => { $("rUnit").dataset.touched = ""; syncUnit(); });
