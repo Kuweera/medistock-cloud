@@ -1176,3 +1176,25 @@ test("v27 alert rules: screening, alert and emergency types; an emergency (or cr
   await assertSucceeds(updateDoc(doc(db("labLead"), "pc_alert_rules", "ar_s1_v1"), Object.assign({ approvalStatus: "rejected", rejectedReason: "UCG wording differs", rejectedBy: "labLead" }, rrU("labLead"))));
   await assertFails(updateDoc(doc(db("labLead"), "pc_alert_rules", "ar_s2_v1"), Object.assign({ approvalStatus: "approved", approvedBy: "labLead", approvedAt: serverTimestamp(), selfApproved: false }, rrU("labLead"))));   // no credential
 });
+
+// v32: the reviewer sets the effective date (and optional review date) in the SAME write that approves an imported draft
+test("v32 approve with dates: imported draft with no dates, ranges and alert rules", async () => {
+  await seedRR("rr_n1_v1", { rangeKey: "n1", effectiveDate: "" }); await seedRR("rr_n2_v1", { rangeKey: "n2", effectiveDate: "" });
+  await seedRR("rr_n3_v1", { rangeKey: "n3", effectiveDate: "" }); await seedRR("rr_n4_v1", { rangeKey: "n4", effectiveDate: "" }); await seedRR("rr_n5_v1", { rangeKey: "n5", effectiveDate: "" });
+  const ap = (uid, id, extra) => updateDoc(doc(db(uid), "pc_reference_ranges", id), Object.assign({ approvalStatus: "approved", approvedBy: uid, approvedByName: uid, approvedAt: serverTimestamp(), selfApproved: false, reviewerCredential: "TEST reviewer" }, rrU(uid), extra || {}));
+  await assertFails(ap("labLead", "rr_n1_v1"));                                                                   // no date at all
+  await assertFails(ap("labLead", "rr_n1_v1", { effectiveDate: "2026-1-1" }));                                    // wrong shape
+  await assertFails(ap("labLead", "rr_n1_v1", { effectiveDate: 20261201 }));                                      // not a string
+  await assertFails(ap("labLead", "rr_n1_v1", { effectiveDate: "2026-12-01", reviewDate: "2026-11-01" }));       // review before effective
+  await assertFails(ap("labLead", "rr_n1_v1", { effectiveDate: "2026-12-01", refMax: 99 }));                      // another field changed
+  await assertFails(ap("labMgr", "rr_n1_v1", { effectiveDate: "2026-12-01" }));                                  // no ranges.approve
+  await assertSucceeds(ap("labLead", "rr_n1_v1", { effectiveDate: "2026-12-01" }));
+  await assertSucceeds(ap("labLead", "rr_n2_v1", { effectiveDate: "2026-12-01", reviewDate: "2027-12-01" }));
+  await env.withSecurityRulesDisabled(async ctx => { const g = ctx.firestore(); const base = Object.assign(ar26("labMgr"), { createdAt: new Date(), effectiveDate: "" });
+    await setDoc(doc(g, "pc_alert_rules", "ar_n1_v1"), base); await setDoc(doc(g, "pc_alert_rules", "ar_n2_v1"), base); });
+  const aa = (id, extra) => updateDoc(doc(db("labLead"), "pc_alert_rules", id), Object.assign({ approvalStatus: "approved", approvedBy: "labLead", approvedByName: "L", approvedAt: serverTimestamp(), selfApproved: false, reviewerCredential: "TEST reviewer" }, rrU("labLead"), extra || {}));
+  await assertFails(aa("ar_n1_v1"));
+  await assertFails(aa("ar_n1_v1", { effectiveDate: "2026-12-01", reviewDate: "2026-11-01" }));
+  await assertSucceeds(aa("ar_n1_v1", { effectiveDate: "2026-12-01" }));
+  await assertSucceeds(aa("ar_n2_v1", { effectiveDate: "2026-12-01", reviewDate: "2027-12-01" }));
+});
