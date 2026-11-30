@@ -4,7 +4,7 @@
 /* Test harness (Developer 4): app shell (window.top.MC.api) with an IN-MEMORY Firestore stand-in so the real laboratory.html runs in a browser. NOT real Firebase, NO security rules.
    TEST CONTENT ONLY: names, limits and scale terms below are invented for testing. */
 (function () {
-  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [], UID = new URLSearchParams(location.search).get("uid") || "owner1", RULES = new URLSearchParams(location.search).get("rules") === "v30" ? "v30" : "v31";   // ?rules=v30 mirrors the OLD read rule (see getDoc)
+  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [], UID = new URLSearchParams(location.search).get("uid") || "owner1", RULES = (function (q) { return q === "v30" || q === "v31" ? q : "v32"; })(new URLSearchParams(location.search).get("rules"));   // ?rules=v30 = old read rule; v31 = missing-id read allowed but the OLD approve rule; v32 (default) = the current rules
   function put(c, id, d) { store.set(c + "/" + id, JSON.parse(JSON.stringify(d))); }
   var today = new Date(), day = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
   put("shops", F, { businessId: B, name: "Test Clinic", enabledServices: ["patient_care"] });
@@ -30,7 +30,7 @@
   put("pc_inv_results", "oV1", { orderId: "oV1", businessId: B, facilityId: F, value: "x", status: "verified" });
   put("pc_inv_results", "oV1b", { orderId: "oV1", businessId: B, facilityId: F, value: "y", status: "unverified", amends: "oV1", correctionReason: "typo" });
   if (window.__seed) window.__seed.forEach(function (e) { store.set(e[0], JSON.parse(JSON.stringify(e[1]))); });   // a device that starts with what another device had
-  window.__db = { dump: function () { return JSON.parse(JSON.stringify(Array.from(store.entries()))); }, store: store, writes: writes, all: function (c) { var r = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) r.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return r; },
+  window.__db = { attempt: function (path, patch) { var i = path.indexOf("/"), r = { coll: path.slice(0, i), id: path.slice(i + 1), path: path }, why = ruleCheck("update", r, patch); if (why) return { ok: false, code: "permission-denied", why: why }; write("update", r, patch); notifyAll(); return { ok: true }; }, dump: function () { return JSON.parse(JSON.stringify(Array.from(store.entries()))); }, store: store, writes: writes, all: function (c) { var r = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) r.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return r; },
     get: function (c, i) { var v = store.get(c + "/" + i); return v ? JSON.parse(JSON.stringify(v)) : null; }, add: function (c, id, d) { put(c, id, d); notifyAll(); } };
   function snapOf(q) {
     var docs = [];
@@ -41,6 +41,27 @@
   function notifyAll() { listeners.forEach(function (l) { setTimeout(function () { l.next(snapOf(l.q)); }, 0); }); }
   function stampV(d) { return JSON.parse(JSON.stringify(d, function (k, v) { return v && v.__ts ? ++clock : v; })); }
   function write(kind, r, d) { var v = stampV(d); if (kind === "update") { if (!store.has(r.path)) throw new Error("missing " + r.path); store.set(r.path, Object.assign(store.get(r.path), v)); } else if (kind === "set" && store.has(r.path) && r.coll === "pc_lab_bills") throw new Error("bill exists"); else store.set(r.path, v); writes.push({ kind: kind, path: r.path, data: v }); }
+  /* Mirrors the UPDATE rules of pc_reference_ranges and pc_alert_rules that matter for approval (the Lead's v32): an approve write needs ranges.approve, may change only the approval fields (plus effectiveDate and reviewDate from v32), approvedBy is the caller, selfApproved is recorded, the reviewer states who they are, effectiveDate is a 10-character string and reviewDate is empty or 10 characters and not before it. v30 and v31 read those two dates from the OLD document, so a draft without an effective date cannot be approved at all. Other updates (edit, retire, reject) are not mirrored. It is NOT the real rules: the emulator is the Lead's. Returns null (allowed) or the reason. */
+  var RRC = { pc_reference_ranges: 1, pc_alert_rules: 1 };
+  function hasPerm(k) { var u = store.get("users/" + UID) || {}; return u.role === "owner" || (u.perms || {})[k] === true; }
+  function ruleCheck(kind, r, d) {
+    if (kind !== "update" || !RRC[r.coll]) return null; var before = store.get(r.path); if (!before) return null;
+    var p = stampV(d), after = Object.assign({}, before, p), affected = Object.keys(p).filter(function (k) { return JSON.stringify(after[k]) !== JSON.stringify(before[k]); });
+    if (before.approvalStatus === "draft" && after.approvalStatus === "approved") {
+      if (!hasPerm("ranges.approve")) return "approve needs ranges.approve";
+      var allowed = ["approvalStatus", "approvedBy", "approvedByName", "approvedAt", "selfApproved", "reviewerCredential", "approvalNote", "updatedAt", "updatedBy"]; if (RULES === "v32") allowed = allowed.concat(["effectiveDate", "reviewDate"]);
+      var bad = affected.filter(function (k) { return allowed.indexOf(k) < 0; }); if (bad.length) return "an approve write may not change: " + bad.join(", ");
+      if (after.approvedBy !== UID) return "approvedBy must be the caller"; if (after.selfApproved !== (before.createdBy === UID)) return "selfApproved must record whether the creator approves";
+      var cred = after.reviewerCredential; if (typeof cred !== "string" || cred.length < 2 || cred.length > 100) return "the reviewer must state who they are (2 to 100 characters)";
+      if (after.approvalNote !== undefined && (typeof after.approvalNote !== "string" || after.approvalNote.length > 500)) return "approval note too long";
+      var src = RULES === "v32" ? after : before, eff = src.effectiveDate, rev = src.reviewDate;   // v32 reads the NEW document, older rules the OLD one
+      if (typeof eff !== "string" || eff.length !== 10) return "effectiveDate must be a 10-character date";
+      if (rev !== undefined && rev !== "" && !(typeof rev === "string" && rev.length === 10 && rev >= eff)) return "reviewDate must be empty or 10 characters and not before effectiveDate";
+      return null;
+    }
+    if (before.approvalStatus === "approved" && after.approvalStatus === "superseded") { var a2 = ["approvalStatus", "supersededBy", "updatedAt", "updatedBy"]; if (affected.some(function (k) { return a2.indexOf(k) < 0; })) return "a supersede write may only change the status fields"; }
+    return null;
+  }
   var held = [];
   window.__releaseCommits = function (accept) { var h = held; held = []; h.forEach(function (x) { if (accept) x.res(); else { x.before.forEach(function (b) { if (b[1] === undefined) store.delete(b[0]); else store.set(b[0], b[1]); }); notifyAll(); x.rej({ code: "permission-denied" }); } }); };   // the SERVER answers; a refused write disappears from the device
   var api = {
@@ -57,11 +78,12 @@
       return api.rawGet(r); },
     rawGet: function (r) { var has = store.has(r.path), v = has ? JSON.parse(JSON.stringify(store.get(r.path))) : null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return v; } }); },
     getDocFromCache: function (r) { if (window.__offline) return Promise.reject({ code: "unavailable" }); return api.rawGet(r); }, getDocs: function (q) { return Promise.resolve(snapOf(q)); },
-    setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); }, updateDoc: function (r, d) { write("update", r, d); notifyAll(); return Promise.resolve(); },
+    setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); }, updateDoc: function (r, d) { var why = ruleCheck("update", r, d); if (why) { window.__lastRuleError = why; return Promise.reject({ code: "permission-denied", message: why }); } write("update", r, d); notifyAll(); return Promise.resolve(); },
     onSnapshot: function (q) { var fn = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; })[0]; var l = { q: q, next: fn }; listeners.push(l); setTimeout(function () { fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
     writeBatch: function () { var ops = [], w = {}; w.set = function (r, d) { ops.push(["set", r, d]); return w; }; w.update = function (r, d) { ops.push(["update", r, d]); return w; };
       w.commit = function () {
         if (window.__refuseWrites) return Promise.reject({ code: "permission-denied" });   // the server refuses the whole batch; nothing is applied
+        for (var q = 0; q < ops.length; q++) { var why = ruleCheck(ops[q][0], ops[q][1], ops[q][2]); if (why) { window.__lastRuleError = why; return Promise.reject({ code: "permission-denied", message: why }); } }   // the whole batch is refused, nothing is applied
         var before = ops.map(function (x) { return [x[1].path, store.has(x[1].path) ? JSON.parse(JSON.stringify(store.get(x[1].path))) : undefined]; });
         try { ops.forEach(function (x) { write(x[0], x[1], x[2]); }); } catch (e) { return Promise.reject(e); } notifyAll();
         if (window.__holdCommits) return new Promise(function (res, rej) { held.push({ before: before, res: res, rej: rej }); });   // written on the device at once, the server has not answered yet

@@ -311,3 +311,18 @@ test("statusOfRecord reads a stored status for history screens: no number, no in
   assert.equal(PCO.statusOfRecord(ok, "spo2"), null, "only glucose is enabled");
   const a = PCO.deviceStatus({ key: "glucose", status: "above_device_range", unit: "mmol/L", device: "TEST meter" }); assert.equal(PCO.statusOfRecord(a.fields, "glucose").text, a.valueText, "what is written reads back as what was shown");
 });
+
+/* 3e approve-date fix: an item approved with an effective day in the FUTURE is not used until that day, and the status line says exactly that
+   (it must not say "a proposal awaits approval" just because other drafts of the same measure exist). Never "normal", never an alert. */
+test("an approved range or rule whose effective day is in the future is not used and says 'not in effect yet', even when other drafts exist", () => {
+  const rng = (eff, extra) => Object.assign({ subjectType: "vital", subjectId: "pulse", unit: "/min", refMin: 80, refMax: 120, minAgeMonths: 0, maxAgeMonths: 60, approvalStatus: "approved", effectiveDate: eff, rangeKey: "k1", version: 1, source: "TEST" }, extra || {});
+  const draft = { subjectType: "vital", subjectId: "pulse", unit: "/min", refMin: 1, refMax: 2, minAgeMonths: 100, maxAgeMonths: 200, approvalStatus: "draft", rangeKey: "k2", version: 1, source: "TEST" };
+  const pt = { sex: "male", dob: "2025-06-01", dobPrecision: "exact" }, read = (ranges, alerts, date) => PCO.interpret({ key: "pulse", raw: "100", unit: "/min", patient: pt, date: date || "2026-11-29", ranges: ranges, alerts: alerts || [] });
+  [[rng("2026-11-30")], [rng("2026-11-30"), draft]].forEach(rs => { const o = read(rs); assert.equal(o.state, "not_configured"); assert.match(o.statusLine, /not in effect yet/); assert.notEqual(o.state, "normal"); assert.equal(o.alerts.length, 0); });
+  assert.equal(read([rng("2026-11-30"), draft], [], "2026-11-30").state, "normal", "from the effective day it is used");
+  assert.equal(read([rng("2026-11-29"), draft]).state, "normal", "effective today is used");
+  assert.equal(read([draft]).state, "pending_review", "with only a proposal the state is still pending_review");
+  const rule = { subjectType: "vital", subjectId: "pulse", unit: "/min", operator: "gt", value: 90, ruleType: "alert", allAges: true, message: "TEST message", approvalStatus: "approved", ruleKey: "r1", version: 1, effectiveDate: "2026-11-30" };
+  const o = PCO.interpret({ key: "pulse", raw: "95", unit: "/min", patient: pt, date: "2026-11-29", ranges: [], alerts: [rule] }); assert.equal(o.state, "not_configured"); assert.match(o.statusLine, /alert rule.*not in effect yet/); assert.equal(o.alerts.length, 0);
+  assert.equal(PCO.interpret({ key: "pulse", raw: "95", unit: "/min", patient: pt, date: "2026-11-30", ranges: [], alerts: [rule] }).alerts.length, 1);
+});

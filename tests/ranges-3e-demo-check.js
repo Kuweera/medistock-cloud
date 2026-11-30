@@ -29,10 +29,10 @@ async function device(browser, vp, name, uid, seed, tag, rules) {
   return d;
 }
 async function approve(d, id, o) {
-  o = o || {}; await d.f.locator('[data-ract=edit][data-rid="' + id + '"]').click(); await d.f.locator("#rEff").fill(o.eff || TODAY); if (o.edit) await o.edit(d.f);
-  await d.f.locator("#rSaveBtn").click(); await wait(d.page, 450);
+  /* The reviewer chooses the effective day ON THE APPROVE FORM (an imported draft has none). Editing first is only for the "edit then approve" step, and it does not set the date. */
+  o = o || {}; if (o.edit) { await d.f.locator('[data-ract=edit][data-rid="' + id + '"]').click(); await o.edit(d.f); await d.f.locator("#rSaveBtn").click(); await wait(d.page, 450); }
   await d.f.locator('[data-ract=approve][data-rid="' + id + '"]').click(); if (o.warn) await o.warn(d.f);
-  await d.f.locator("#rCred").fill("TEST reviewer role (stand-in)"); await d.f.locator("#rAGo").click(); await wait(d.page, 450);
+  await d.f.locator("#rAEff").fill(o.eff || TODAY); await d.f.locator("#rCred").fill("TEST reviewer role (stand-in)"); await d.f.locator("#rAGo").click(); await wait(d.page, 450);
 }
 
 (async () => {

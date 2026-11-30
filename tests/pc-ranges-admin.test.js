@@ -5,7 +5,7 @@ const ctx = (o) => Object.assign({ businessId: "b1", facilityId: "f1", uid: "u1"
 const RF = (o) => Object.assign({ subjectType: "lab_test", subjectId: "t1", unit: "tu", refMin: "10", refMax: "20", source: "TEST source", sex: "any", pregnancy: "any", lactation: "any", effectiveDate: "2026-01-01" }, o);
 const AF = (o) => Object.assign({ subjectType: "vital", subjectId: "pulse", unit: "/min", ruleType: "alert", operator: "gt", value: "5", message: "TEST message", source: "TEST source", allAges: true, effectiveDate: "2026-01-01" }, o);
 const noBad = (o) => { const bad = []; (function walk(x, p) { if (x === null || x === undefined) bad.push(p); else if (typeof x === "object" && !Array.isArray(x) && x.constructor === Object) Object.keys(x).forEach(k => walk(x[k], p + "." + k)); })(o, ""); return bad; };
-const APPROVE_KEYS = ["approvalStatus", "approvedBy", "approvedByName", "approvedAt", "selfApproved", "reviewerCredential", "approvalNote", "updatedAt", "updatedBy"];
+const APPROVE_KEYS = ["approvalStatus", "approvedBy", "approvedByName", "approvedAt", "selfApproved", "reviewerCredential", "approvalNote", "updatedAt", "updatedBy", "effectiveDate", "reviewDate"]   // rules v32: the reviewer's two dates travel with the approval;
 const RETIRE_KEYS = ["approvalStatus", "retiredReason", "retiredBy", "retiredByName", "retiredAt", "updatedAt", "updatedBy"], REJECT_KEYS = ["approvalStatus", "rejectedReason", "rejectedBy", "rejectedByName", "rejectedAt", "updatedAt", "updatedBy"], SUPERSEDE_KEYS = ["approvalStatus", "supersededBy", "updatedAt", "updatedBy"];
 const only = (o, keys) => Object.keys(o).every(k => keys.includes(k));
 const draft = (kind, f, o) => { const b = PCA.buildDraft(kind, f, ctx(), Object.assign({ key: "tk1", version: 1 }, o)); assert.deepEqual(b.errors, []); return Object.assign({ id: b.id }, b.data); };
@@ -45,7 +45,7 @@ test("editing a draft replaces the whole document: a cleared box disappears, ide
 });
 test("approve: credential and effective date are required; self-approval is recorded and labelled, not blocked; only the allowed keys change", () => {
   const d = draft("range", RF({})), c1 = ctx({ uid: "u2", name: "TEST Second", ts: "T2" });
-  assert.match(PCA.approve("range", d, { reviewerCredential: "" }, [d], c1).errors.join(" "), /reviewer/i); const early = PCA.approve("range", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "xx" }, [d], ctx()); assert.equal(early.ok, false); assert.equal(early.selfApproved, true, "the label is known even while something is missing"); assert.equal(PCA.approve("range", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "xx" }, [d], c1).selfApproved, false); assert.match(PCA.approve("range", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "RN" }, [], c1).errors.join(" "), /effective date/i);
+  assert.match(PCA.approve("range", d, { reviewerCredential: "" }, [d], c1).errors.join(" "), /reviewer/i); const early = PCA.approve("range", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "xx" }, [d], ctx()); assert.equal(early.ok, false); assert.equal(early.selfApproved, true, "the label is known even while something is missing"); assert.equal(PCA.approve("range", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "xx" }, [d], c1).selfApproved, false); assert.match(PCA.approve("range", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "RN" }, [], c1).errors.join(" "), /Effective from|effective date/i);
   const a = PCA.approve("range", d, { reviewerCredential: "TEST role", approvalNote: "ok" }, [d], c1); assert.equal(a.ok, true); assert.equal(a.selfApproved, false); assert.equal(a.ops.length, 1); const p = a.ops[0].patch;
   assert.equal(a.ops[0].id, "rr_tk1_v1"); assert.equal(p.approvalStatus, "approved"); assert.equal(p.approvedBy, "u2"); assert.equal(p.approvedAt, "T2"); assert.equal(p.selfApproved, false); assert.equal(p.reviewerCredential, "TEST role"); assert.equal(p.approvalNote, "ok"); assert.ok(only(p, APPROVE_KEYS)); assert.deepEqual(noBad(p), []);
   const s = PCA.approve("range", d, { reviewerCredential: "TEST role" }, [d], ctx()); assert.equal(s.ok, true); assert.equal(s.selfApproved, true); assert.equal(s.ops[0].patch.selfApproved, true); assert.equal("approvalNote" in s.ops[0].patch, false);
@@ -66,7 +66,7 @@ test("approve warns about a possible overlap with another approved range of the 
 });
 test("alert-rule approval needs the same stamp and effective date (and never asks for a normal interval)", () => {
   const d = draft("rule", AF({})), r = PCA.approve("rule", d, { reviewerCredential: "TEST role" }, [d], ctx({ uid: "u2" })); assert.equal(r.ok, true); assert.equal(r.ops[0].id, "ar_tk1_v1"); assert.ok(only(r.ops[0].patch, APPROVE_KEYS));
-  assert.match(PCA.approve("rule", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "RN" }, [], ctx()).errors.join(" "), /effective date/i);
+  assert.match(PCA.approve("rule", Object.assign({}, d, { effectiveDate: "" }), { reviewerCredential: "RN" }, [], ctx()).errors.join(" "), /Effective from|effective date/i);
 });
 test("reject and retire need a reason and change only the allowed keys; only drafts are rejected", () => {
   const d = draft("range", RF({})), a = Object.assign({}, d, { approvalStatus: "approved" });
@@ -118,4 +118,18 @@ test("importer: ids are per FACILITY (the bug of two facilities importing the sa
   const long = PCA.planImport(FILE([P({ key: "k".repeat(PCA.IMPORT_KEY_MAX) }), P({ key: "k".repeat(PCA.IMPORT_KEY_MAX + 1) })]), ctx(), new Set());
   assert.equal(long.items[0].status, "create"); assert.equal((long.items[0].data.rangeKey).length, 12 + 1 + PCA.IMPORT_KEY_MAX); assert.equal(long.items[1].status, "invalid"); assert.match(long.items[1].errors[0], /facility tag is added/);
   assert.match(PCA.planImport(f, { businessId: "b", uid: "u" }, new Set()).fileErrors[0], /No facility is selected/);
+});
+
+test("approve takes the effective and review dates from the REVIEWER's form (an imported draft has none): validated, written in the same patch, a future day is flagged", () => {
+  const imp = draft("range", RF({ effectiveDate: undefined })); delete imp.effectiveDate; delete imp.reviewDate; const c = ctx({ uid: "u2", name: "TEST Second", ts: "T2", now: Date.UTC(2026, 10, 29, 12) }), st = x => Object.assign({ reviewerCredential: "TEST role" }, x);
+  const none = PCA.approve("range", imp, st({}), [imp], c); assert.equal(none.ok, false); assert.match(none.fieldErrors.effectiveDate, /Choose the day/); assert.equal(none.ops.length, 0);
+  [["2026-02-30", /not a valid date/], ["2026-1-1", /not a valid date/], ["0026-11-29", /Check the year/], ["29/11/2026", /not a valid date/]].forEach(([v, re]) => assert.match(PCA.approve("range", imp, st({ effectiveDate: v }), [imp], c).fieldErrors.effectiveDate, re, v));
+  assert.match(PCA.approve("range", imp, st({ effectiveDate: "2026-12-01", reviewDate: "2026-11-01" }), [imp], c).fieldErrors.reviewDate, /cannot be before the effective date/); assert.match(PCA.approve("range", imp, st({ effectiveDate: "2026-12-01", reviewDate: "soon" }), [imp], c).fieldErrors.reviewDate, /not a valid date/);
+  const ok = PCA.approve("range", imp, st({ effectiveDate: "2026-11-29", reviewDate: "2027-11-29" }), [imp], c); assert.equal(ok.ok, true); assert.equal(ok.notYetEffective, false); const p = ok.ops[0].patch; assert.equal(p.effectiveDate, "2026-11-29"); assert.equal(p.reviewDate, "2027-11-29"); assert.ok(only(p, APPROVE_KEYS)); assert.deepEqual(noBad(p), []);
+  const fut = PCA.approve("range", imp, st({ effectiveDate: "2026-11-30" }), [imp], c); assert.equal(fut.ok, true); assert.equal(fut.notYetEffective, true); assert.equal("reviewDate" in fut.ops[0].patch, false, "no review date: nothing written, never null");
+  const hasRev = Object.assign({}, imp, { reviewDate: "2027-01-01" }); assert.match(PCA.approve("range", hasRev, st({ effectiveDate: "2026-11-29", reviewDate: "" }), [hasRev], c).fieldErrors.reviewDate, /cannot be removed while approving/);
+  const edited = Object.assign({}, imp, { effectiveDate: "2026-05-01" }); assert.equal(PCA.approve("range", edited, st({}), [edited], c).ops[0].patch.effectiveDate, "2026-05-01", "with no date on the form, an editor's date is kept");
+  assert.equal(PCA.approve("range", edited, st({ effectiveDate: "2026-06-01" }), [edited], c).ops[0].patch.effectiveDate, "2026-06-01", "the reviewer's choice wins");
+  const rule = draft("rule", AF({})); delete rule.effectiveDate; assert.equal(PCA.approve("rule", rule, st({ effectiveDate: "2026-11-29" }), [rule], c).ok, true); assert.match(PCA.approve("rule", rule, st({}), [rule], c).fieldErrors.effectiveDate, /Choose the day/);
+  assert.equal(PCA.todayIso(Date.UTC(2026, 10, 29, 12)), "2026-11-29");
 });
