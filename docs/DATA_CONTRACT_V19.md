@@ -206,3 +206,7 @@ Wording rule: notifications are "scheduled on this device", never "delivered".
 - **Facility-tagged ids (Developer 4, accepted):** an imported range or rule is stored with `rangeKey`/`ruleKey` = `<tag>_<key>` and id `rr_<tag>_<key>_v1` / `ar_<tag>_<key>_v1`, where `<tag>` = `PCA.facilityTag(facilityId)` (12 characters from a hash of the facility id). The file's own key stays in `proposal.key`. Two facilities never share an id; a repeat import in the same facility creates nothing. A file key is at most 46 characters.
 - **Audit:** `ranges.import` is written at confirm, with `requested` and `skipped`; `ranges.import.refused` when the server refuses. The `pc_audit_logs` create rule accepts any `action` string, so nothing is dropped.
 - **Order to use it:** rules v31 published, then this build (mc-v48), then the owner imports once from one device while online. Reviewers (clinicians, `ranges.approve`) are different people from the importer.
+
+## 25. Naming and reviewers (2026-11-30)
+- The menu entry for `investigations.html` is "Test catalogue and ranges" (the page title is unchanged; it holds the ranges import).
+- Range and rule reviewers: anyone holding `ranges.approve` (clinical guidelines and reference ranges permission), who is not the person who imported the draft. This is a process rule (the importer does not approve their own import); I have not verified that the rules enforce it.
