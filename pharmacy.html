@@ -159,6 +159,7 @@
     <div id="syncList"></div>
   </div>
 
+  <div class="alert-box hidden" id="refusedBanner" style="margin-bottom:10px"></div>
   <div class="pill-row" id="tabs">
     <button type="button" class="pill-btn selected" data-t="queue">Prescription queue</button>
     <button type="button" class="pill-btn" data-t="history">Dispensing history</button>
@@ -243,7 +244,7 @@
 <script src="pc-dispense.js"></script>
 <script src="pc-dispense-ext.js"></script>
 <script type="module">
-  const { initializeApp, getAuth, onAuthStateChanged, getFirestore, doc, getDoc: _getDoc, getDocs, setDoc, collection, onSnapshot, serverTimestamp, query, where, limit, runTransaction, getDocFromCache, writeBatch } = window.top.MC.api(window);
+  const { initializeApp, getAuth, onAuthStateChanged, getFirestore, doc, getDoc: _getDoc, getDocs, setDoc, collection, onSnapshot, serverTimestamp, query, where, limit, runTransaction, getDocFromCache, writeBatch, increment } = window.top.MC.api(window);
 
   async function getDoc(ref) {
     try { const c = await getDocFromCache(ref); if (c.exists()) return c; } catch (e) {}
@@ -252,7 +253,7 @@
   const app = initializeApp({});
   const auth = getAuth(app);
   const db = getFirestore(app);
-  const tools = { db, doc, collection, runTransaction, serverTimestamp, query, where, limit, getDocs, getDoc: _getDoc };
+  const tools = { db, doc, collection, runTransaction, serverTimestamp, query, where, limit, getDocs, getDoc: _getDoc, writeBatch, increment };
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const num = v => { const n = Number(v); return isFinite(n) ? n : 0; };
@@ -262,6 +263,7 @@
   // STAGE A (stale list): an ACTIVE order whose prescription is in none of the loaded lists (it moved from pending to completed, or it is old) is checked ONCE with a single read
   // of prescriptions/<orderId>. Terminal answers (completed, cancelled) and "no prescription exists" are remembered for this page session, so nothing is read twice.
   let rxChecked = new Map(), rxNone = new Set(), rxTry = new Map(), rxCheckBusy = false, rxFirst = { orders: false, partial: false, pending: false };   // rxFirst: nothing is checked before the three live lists have answered once, so there is no read for orders whose prescription is merely not here YET
+  let journal = null, creditDelivered = false; const lineWatch = new Map();   // journal: the watch list of this user's batch-written dispensings (PCD.makeJournal)
   let regNos = {}, regAsked = {}, filter = "waiting", tab = "queue", D = null, queue = null, syncing = false, doneLoaded = false, stoppedLoaded = false;
   let hRecords = [], hMonthLoaded = "", unsubHist = null, creditAccounts = [], consItems = [], consBundles = [], consSel = {}, consCtx = { orderId: "", procedure: "" }, consMsg = null, consBusy = false, consReq = null;
   const can = k => role === "owner" || perms[k] === true;
@@ -328,7 +330,7 @@
   }
   // reservations come from the queued dispensing of EVERY user of this device at this facility (not only the signed-in user): see PCD.deviceQueued
   function queuedQty(orderId) { return orderId ? PCD.reservedByOrder(window.localStorage, facilityId, orderId) : 0; }
-  // OFFLINE SAFETY: a queued dispensing is not yet a server deduction, but that stock is SPOKEN FOR on this phone. Every stock figure and every batch plan below
+  // OFFLINE SAFETY: a queued dispensing is not yet a server deduction, but that stock is SPOKEN FOR on this device. Every stock figure and every batch plan below
   // uses the stock that is left after the queued items (all prescriptions, same medicine), so the same stock cannot be dispensed twice while offline.
   function queuedByDrug(drugId) { return drugId ? PCD.reservedByDrug(window.localStorage, facilityId, drugId) : 0; }
   function effBatches() {
@@ -361,6 +363,7 @@
       '<div class="pt-meta">' + (i.formulation ? esc(i.formulation) : "") + (i.strength ? (i.formulation ? " · " : "") + esc(i.strength) : "") + ((i.formulation || i.strength) ? "<br>" : "") +
       (i.dose ? "Dose: " + esc(i.dose) + (i.route ? " · " + esc(i.route) : "") + "<br>" : "") + (i.instructions ? esc(i.instructions) + "<br>" : "") + "</div>" +
       (q.known ? '<div class="qty3"><div><b>' + esc(q.prescribed) + '</b><span>Prescribed</span></div><div><b>' + esc(q.dispensed) + '</b><span>Dispensed</span></div><div class="out"><b>' + esc(Math.max(0, PCD.r4(q.outstanding - rsv))) + '</b><span>Outstanding' + (u ? " (" + esc(u) + ")" : "") + "</span></div></div>" : "") +
+      (journal && PCD.pendingForOrder(journal.list(), r.id).count ? '<div class="pt-meta" style="margin-top:4px;color:var(--warn);font-weight:700;">⏳ not synced yet: ' + esc(PCD.pendingForOrder(journal.list(), r.id).qty) + (u ? " " + esc(u) : "") + " dispensed on this device, not yet confirmed by the server. Check History before dispensing this prescription again.</div>" : "") +
       (rsv > 0 ? '<div class="pt-meta" style="margin-top:4px;color:var(--warn);">' + esc(rsv) + (u ? " " + esc(u) : "") + " saved on this device, waiting to sync. The server has not confirmed it yet, so it is already taken off what can be dispensed.</div>" : "") + "</div>";
   }
   // A prescription = one patient + one visit. Medicines of different visits are never merged, even for the same patient.
@@ -460,7 +463,7 @@
     if (pre) {   // from an open prescription: the visit and plan are known; the visit must still be open
       try { const v = await getDoc(doc(db, "pc_encounters", pre.encounterId)); if (!v.exists() || v.data().status !== "open") { cnVisit = null; cnShow("cnVisitBox", false); cnSay("This visit is closed, so nothing can be added to it. Consumables can only be requested on an open visit.", "err"); return; }
         await cnPickVisit({ id: pre.encounterId, patientId: pre.patientId, patientName: pre.patientName, encounterNo: pre.encounterNo }, pre.planId); }
-      catch (e) { cnSay("This visit could not be checked (no connection and nothing saved on this phone). Connect and try again.", "err"); }
+      catch (e) { cnSay("This visit could not be checked (no connection and nothing saved on this device). Connect and try again.", "err"); }
       return;
     }
     await cnLoadVisits();
@@ -482,14 +485,14 @@
     cnShow("cnVisitBox", !cnVisit); cnShow("cnVisitPicked", !!cnVisit); cnShow("cnPlanBox", !!cnVisit && Array.isArray(cnPlans) && cnPlans.length > 0); cnShow("cnItemBox", !!cnVisit && Array.isArray(cnPlans) && cnPlans.length > 0); cnShow("cnSaveBtn", !!cnVisit && Array.isArray(cnPlans) && cnPlans.length > 0);
     if (!cnVisit) {
       if (cnVisits === "denied") $("cnVisitList").innerHTML = '<div class="warn-box">You need patient access to see the open visits. Ask the owner to give you the Patient view permission in Users.</div>';
-      else if (cnVisits === null) $("cnVisitList").innerHTML = '<div class="warn-box">The open visits could not be loaded (no connection and nothing saved on this phone). Connect and try again.</div><button type="button" class="btn-small btn-secondary" id="cnRetry">Try again</button>';
+      else if (cnVisits === null) $("cnVisitList").innerHTML = '<div class="warn-box">The open visits could not be loaded (no connection and nothing saved on this device). Connect and try again.</div><button type="button" class="btn-small btn-secondary" id="cnRetry">Try again</button>';
       else { const list = cnVisits.filter(v => !q || (String(v.patientName || "") + " " + String(v.encounterNo || "")).toLowerCase().indexOf(q) >= 0).sort((a, b) => (b.arrivalAt || 0) - (a.arrivalAt || 0)).slice(0, 12);
         $("cnVisitList").innerHTML = list.length ? list.map(v => '<button type="button" class="cand" style="width:100%;text-align:left" data-cnvisit="' + esc(v.id) + '"><div class="pt-name">' + esc(v.patientName || "(no name)") + '</div><div class="pt-meta">' + esc(v.encounterNo || "") + (v.type ? " · " + esc(v.type) : "") + '</div></button>').join("") : '<div class="empty">No open visit found. A consumable is requested on a patient\'s open visit.</div>'; }
       return;
     }
     let h = '<div class="pt-name">' + esc(cnVisit.patientName || "(no name)") + '</div><div class="pt-meta">' + esc(cnVisit.encounterNo || "") + ' · <button type="button" class="btn-small btn-secondary" id="cnChange">Change visit</button></div>';
     if (cnPlans === "denied") h += '<div class="warn-box" style="margin-top:8px">You need patient access to see this patient\'s treatment plans. Ask the owner to give you the Patient view permission in Users.</div>';
-    else if (cnPlans === null) h += '<div class="warn-box" style="margin-top:8px">The treatment plans could not be loaded (no connection and nothing saved on this phone). Connect and try again.</div>';
+    else if (cnPlans === null) h += '<div class="warn-box" style="margin-top:8px">The treatment plans could not be loaded (no connection and nothing saved on this device). Connect and try again.</div>';
     else if (!cnPlans.length) h += '<div class="warn-box" style="margin-top:8px">This patient has no active treatment plan. A consumable belongs to a treatment plan. Start a plan in the visit first. <button type="button" class="btn-small btn-primary" data-cnopenvisit="' + esc(cnVisit.id) + '">Open the visit</button></div>';
     $("cnVisitPicked").innerHTML = h;
     if (Array.isArray(cnPlans) && cnPlans.length) {
@@ -510,11 +513,11 @@
     catch (e) { cnSay(e.message, "err"); return; }
     const b = writeBatch(db); b.set(oref, req.order); b.set(doc(db, "prescriptions", oref.id), req.rx); b.set(doc(collection(db, "pc_audit_logs")), req.audit);
     $("cnSaveBtn").disabled = true;
-    // like the visit page: saved on this phone at once; if the server later refuses it, say so clearly (the request then does not exist)
+    // like the visit page: saved on this device at once; if the server later refuses it, say so clearly (the request then does not exist)
     b.commit().catch(err => { $("cnSaveBtn").disabled = false; const denied = err && err.code === "permission-denied"; const t = "NOT SAVED. " + (denied ? "You do not have permission to request this, or the visit has been closed or the plan has ended." : PCD.friendlyError(err)); $("cnDone").className = "msg err"; $("cnDone").textContent = t;
       // the form was already closed (the save is optimistic): start again from a clean visit chooser, with the reason on top, so the screen never shows old inputs that are no longer in use
       cnVisit = null; cnPlans = []; cnPick = null; $("cnQty").value = ""; $("cnNote").value = ""; $("cnSearch").value = ""; $("cnVisitQ").value = ""; cnShow("cnCard", true); cnLoadVisits(); cnSay(t, "err"); alert(t); });
-    const done = "Consumable requested: " + req.qty + " " + req.unit + " of " + req.name + " for " + (cnVisit.patientName || "the patient") + ". It is now in the queue as a pending request. Nothing has been supplied yet." + (navigator.onLine === false ? " Saved on this phone; it is sent when the connection returns." : "");
+    const done = "Consumable requested: " + req.qty + " " + req.unit + " of " + req.name + " for " + (cnVisit.patientName || "the patient") + ". It is now in the queue as a pending request. Nothing has been supplied yet." + (navigator.onLine === false ? " Saved on this device; it is sent when the connection returns." : "");
     cnClose(); $("cnSaveBtn").disabled = false; $("cnDone").className = "msg ok"; $("cnDone").textContent = done; $("cnDone").scrollIntoView({ block: "nearest" });   // its own line: the list re-draws the info line
   }
   document.addEventListener("click", e => {
@@ -549,7 +552,7 @@
         getDocs(query(collection(db, "pc_inv_orders"), ...base, where("status", "in", ["requested", "collected", "processing", "resulted"]), limit(300)))]);
       orders = os.docs.map(x => ({ id: x.id, ...x.data() })); drafts = ns.size; tests = ts.size;
     } catch (e) {
-      clBlocked(e && e.code === "permission-denied" ? '<div class="warn-box">You need patient access to check this visit. Ask the owner to give you the Patient view permission in Users.</div>' : '<div class="warn-box">This visit could not be checked (no connection and nothing saved on this phone). Connect and try again.</div><div style="margin-top:8px"><button type="button" class="btn-small btn-secondary" data-closevisit="' + esc(meta.encounterId) + '">Try again</button></div>'); return;
+      clBlocked(e && e.code === "permission-denied" ? '<div class="warn-box">You need patient access to check this visit. Ask the owner to give you the Patient view permission in Users.</div>' : '<div class="warn-box">This visit could not be checked (no connection and nothing saved on this device). Connect and try again.</div><div style="margin-top:8px"><button type="button" class="btn-small btn-secondary" data-closevisit="' + esc(meta.encounterId) + '">Try again</button></div>'); return;
     }
     const rxById = {}; for (const o of orders) { let x = rxOf(o.id); if (!x) { try { const sn = await readRx(o.id); if (sn.exists()) x = { id: o.id, ...sn.data() }; } catch (e) {} } if (x) rxById[o.id] = x; }
     const th = PCD.takeHomeVisit(orders, rxById);
@@ -577,10 +580,10 @@
     let req; try { req = PCD.closeVisitWrites({ stamp: stampDoc, ts: serverTimestamp(), encId: m.encounterId, patientId: m.patientId, by: { id: me.id, name: myName }, note: $("clNote").value }); } catch (e) { clSay(e.message, "err"); return; }
     const b = writeBatch(db); b.update(doc(db, "pc_encounters", m.encounterId), req.update); b.set(doc(collection(db, "pc_audit_logs")), req.audit);
     $("clGo").disabled = true;
-    // like the visit page: closed on this phone at once; if the server later refuses (already closed, no permission), say so clearly
+    // like the visit page: closed on this device at once; if the server later refuses (already closed, no permission), say so clearly
     closedHere.add(m.encounterId);
     b.commit().catch(err => { closedHere.delete(m.encounterId); renderList(); const denied = err && err.code === "permission-denied", t = "NOT SAVED. " + (denied ? "You do not have permission to close this visit, or it has already been closed." : PCD.friendlyError(err)); $("clDone").className = "msg err"; $("clDone").textContent = t; alert(t); });
-    const done = "Visit " + (m.encounterNo || "") + " closed for " + (m.patientName || "the patient") + "." + (navigator.onLine === false ? " Closed on this phone; it is sent when the connection returns." : "");
+    const done = "Visit " + (m.encounterNo || "") + " closed for " + (m.patientName || "the patient") + "." + (navigator.onLine === false ? " Closed on this device; it is sent when the connection returns." : "");
     clClose(); renderList(); $("clDone").className = "msg ok"; $("clDone").textContent = done; $("clDone").scrollIntoView({ block: "nearest" });
   }
   document.addEventListener("click", e => {
@@ -621,7 +624,7 @@
     const dr = D.drug;
     getDocs(query(collection(db, "batches"), where("businessId", "==", businessId), where("shopId", "==", facilityId), where("drugId", "==", dr.id))).then(s => {
       if (!D || D.drugId !== dr.id) return;
-      D.batches = s.docs.map(x => ({ id: x.id, ...x.data() })); D.batchesLoaded = true;
+      D.batches = s.docs.map(x => ({ id: x.id, ...x.data() })); D.batchesLoaded = true; D.viewAt = Date.now();
       if (D.qty === "") { const st = stockState(); D.qty = Math.max(0, Math.min(st.outstanding, st.usable)) || ""; }
       renderAct();
     }).catch(() => { D.msg = "Stock could not be loaded. Check your internet connection."; D.msgClass = "err"; renderAct(); });
@@ -801,11 +804,15 @@
     h += '<div class="pt-meta">' + esc(i.patientName) + (regNos[i.patientId] ? " · " + esc(regNos[i.patientId]) : "") + (i.encounterNo ? " · Visit " + esc(i.encounterNo) : "") + "</div>";
     const al = i.patientId ? PCS.allergyMatches([i.medicine], allergies.filter(a => a.patientId === i.patientId)) : [];
     if (al.length) h += '<div class="alert-box">Allergy warning: this patient has a recorded allergy that matches this medicine. Check with the prescriber before dispensing.</div>';
+    { const pj = journal ? PCD.pendingForOrder(journal.list(), D.id) : { count: 0, qty: 0 };
+      if (pj.count && !D.result) h += '<div class="warn-box"><b>⏳ not synced yet:</b> ' + esc(pj.qty) + " dispensed on this device is not confirmed by the server yet. The figures below already include it. Check History before dispensing this prescription again.</div>";
+      const bz = PCD.belowZero(D.drug, D.batches);   // this screen only: stock below zero in what this device can see
+      if (bz.length && !D.result) h += '<div class="warn-box"><b>Stock is below zero</b> for ' + esc(D.drug.name) + " on this device: " + bz.map(x => (x.kind === "batch" ? "batch " : "") + esc(x.name) + " (" + esc(x.qty) + ")").join(", ") + ". This can happen when two devices dispense the last stock while offline. Count the stock and correct it in Inventory.</div>"; }
     h += clinicalHtml(i);
     h += '<div class="info-box">Dispensing only gives out the medicine and removes it from stock. It does <b>not</b> record that the patient took it. The nurse records that separately in Treatment &amp; MAR.</div>';
     if (D.earlier.length) { const tot = D.earlier.reduce((s, x) => s + num(x.qtyDispensed), 0); if (tot > 0) h += '<div class="warn-box">An earlier version of this prescription already had <b>' + esc(tot) + "</b> dispensed. This version was created when the order was changed. Check how much the patient still needs before dispensing.</div>"; }
     const qi = queuedItems(D.id);
-    if (qi.length) h += '<div class="warn-box">' + qi.length + " dispensing on this phone is waiting to sync" + (qi.some(x => x.status === "conflict") ? " and has a problem (see the box at the top)" : "") + ". Those quantities are already taken off what can be dispensed here.</div>";
+    if (qi.length) h += '<div class="warn-box">' + qi.length + " dispensing on this device is waiting to sync" + (qi.some(x => x.status === "conflict") ? " and has a problem (see the box at the top)" : "") + ". Those quantities are already taken off what can be dispensed here.</div>";
     if (closed) {
       h += revHtml();
       if (r.group === "stopped") {
@@ -863,10 +870,10 @@
       h += '<div class="step"><h3><i>4</i>Check stock and choose the batch</h3>';
       if (!D.batchesLoaded) h += '<div class="pt-meta">Checking stock…</div>';
       else if (st.unbatched) {
-        h += '<div class="pt-meta">Stock on record: ' + esc(stockText(dr, st.usable)) + (st.queuedStock ? '<br><b>' + esc(st.queuedStock) + " " + esc(u) + "(s) already reserved by dispensing waiting to sync on this phone.</b>" : "") + '</div><div class="warn-box">This medicine has no batch record, so the batch number and expiry date are unknown. Check the pack in your hand.</div>' +
+        h += '<div class="pt-meta">Stock on record: ' + esc(stockText(dr, st.usable)) + (st.queuedStock ? '<br><b>' + esc(st.queuedStock) + " " + esc(u) + "(s) already reserved by dispensing waiting to sync on this device.</b>" : "") + '</div><div class="warn-box">This medicine has no batch record, so the batch number and expiry date are unknown. Check the pack in your hand.</div>' +
           '<label class="chk"><input type="checkbox" id="cUnb"' + (D.allowUnbatched ? " checked" : "") + '><span>I have checked the pack and it is not expired. Dispense without a batch record.</span></label>';
       } else {
-        h += '<div class="pt-meta">Available to dispense: <b>' + esc(stockText(dr, st.usable)) + "</b>" + (st.queuedStock ? '<br><b>' + esc(st.queuedStock) + " " + esc(u) + "(s) already reserved by dispensing waiting to sync on this phone.</b> It is taken off what you can dispense now, so the same stock cannot be given twice." : "") + (st.sum.expired > 0 ? '<br><span style="color:var(--danger)">' + esc(st.sum.expired) + " " + esc(u) + "(s) are expired and cannot be dispensed. Write them off in Batches.</span>" : "") + "</div>";
+        h += '<div class="pt-meta">Available to dispense: <b>' + esc(stockText(dr, st.usable)) + "</b>" + (st.queuedStock ? '<br><b>' + esc(st.queuedStock) + " " + esc(u) + "(s) already reserved by dispensing waiting to sync on this device.</b> It is taken off what you can dispense now, so the same stock cannot be given twice." : "") + (st.sum.expired > 0 ? '<br><span style="color:var(--danger)">' + esc(st.sum.expired) + " " + esc(u) + "(s) are expired and cannot be dispensed. Write them off in Batches.</span>" : "") + "</div>";
         if (st.usable <= 0) h += '<div class="alert-box">This medicine is not available in the selected stock.</div>';
       }
       h += '<label for="qDo">Quantity to dispense now (' + esc(u) + "s)</label><input type=\"number\" inputmode=\"decimal\" step=\"any\" min=\"0\" id=\"qDo\" value=\"" + esc(D.qty) + '">';
@@ -896,7 +903,7 @@
       const ready = money().valid && subOk && D.batchesLoaded && D.patientOk && D.medOk && q > 0 && q <= st.outstanding + 1e-9 && st.outstanding > 0 && pl.short <= 0 && !pl.error && pl.allocations.length > 0 && unbOk && st.usable >= q && !D.busy;
       h += '<div class="step"><h3><i>6</i>Confirm dispensing</h3><div class="pt-meta">' + (D.busy ? "Saving…" : "A dispensing record is created and stock is reduced together, in one step. Records cannot be edited afterwards.") + "</div>" +
         '<button type="button" class="btn-primary" data-act="confirm"' + (ready ? "" : " disabled") + ">" + (D.busy ? "Saving…" : "Confirm dispensing of " + esc(q || 0) + " " + esc(u) + "(s)") + "</button>";
-      if (navigator.onLine === false) h += '<div class="warn-box">No internet. If you confirm, this is saved on this phone as <b>PENDING SYNC</b>. Stock is <b>not</b> reduced until the phone reconnects and the server confirms it.</div>';
+      if (navigator.onLine === false) h += '<div class="warn-box">No internet. If you confirm, this is saved on this device and sent when the connection returns. Stock and money are updated on this device at once, and the receipt says <b>not synced yet</b> until the server has confirmed it.</div>';
       h += "</div>";
     }
     if (D.msg) h += '<div class="msg ' + D.msgClass + '">' + esc(D.msg) + "</div>";
@@ -930,13 +937,22 @@
     else if (a === "rpdf") alert(await window.top.mcSavePdf(file, text, "Receipt"));
     else if (a === "rprint") window.top.mcPrintText(text, title);
   }
+  // the state of the dispensing on the result card: "pending" until the SERVER has confirmed it (no journal line = confirmed), "refused" when the server did not accept it
+  const resState = R => R.requestId ? lineState(R.requestId) : (R.pending ? "pending" : "confirmed");
+  const resNo = R => R.no || PCD.receiptNo(R.requestId);
+  function resText() {
+    const R = D && D.result; if (!R) return ""; if (!R.rec) return R.text || "";
+    const stt = resState(R), l = journal && journal.get(R.requestId);
+    return recordText(Object.assign({}, R.rec, { pending: stt === "pending", refused: stt === "refused", refusedReason: (l && l.why) || "" }));
+  }
   function renderResult(card) {
-    const R = D.result;
-    card.innerHTML = '<h2>' + (R.pending ? "Saved on this phone — PENDING SYNC" : R.duplicate ? "Already recorded" : "Dispensed and confirmed") + "</h2>" +
-      (R.pending ? '<div class="warn-box">The server has <b>not</b> confirmed this yet, so stock has <b>not</b> been reduced. It will be sent automatically when this phone is online. If the stock has gone in the meantime, you will be told here.</div>'
+    const R = D.result, stt = resState(R), l = journal && R.requestId ? journal.get(R.requestId) : null;
+    card.innerHTML = '<h2>' + (stt === "pending" ? "Dispensed on this device — not synced yet" : stt === "refused" ? "Not accepted by the server" : R.duplicate ? "Already recorded" : "Dispensed and confirmed") + "</h2>" +
+      (stt === "pending" ? '<div class="warn-box">The server has <b>not</b> confirmed this yet. Stock and money are already updated on this device, and everything is sent as soon as there is a connection. If the server does not accept it, you will be told here and in History. This receipt says so until it is confirmed.</div>'
+        : stt === "refused" ? '<div class="alert-box"><b>Not accepted by the server.</b> ' + esc(l ? l.reason : "") + "</div>"
         : R.duplicate ? '<div class="info-box">This dispensing was already confirmed earlier. Nothing was taken off stock a second time.</div>' : '<div class="info-box">Confirmed by the server. Stock has been reduced.</div>') +
-      (R.pending ? '<div style="color:var(--warn);font-weight:700;margin-bottom:6px">⏳ not synced yet</div>' : "") +
-      '<div class="recordtext">' + esc(R.text) + "</div>" + RECEIPT_BTNS +
+      (stt === "pending" ? '<div style="color:var(--warn);font-weight:700;margin-bottom:6px">⏳ not synced yet</div>' : "") +
+      '<div class="recordtext">' + esc(resText()) + "</div>" + RECEIPT_BTNS +
       '<button type="button" class="btn-primary" data-act="close">Done</button>';
   }
 
@@ -970,11 +986,19 @@
       dose: i.dose + (i.route ? " · " + i.route : ""), instructions: i.instructions, frequency: freqOf(D.order), when: fmtWhen(params.clientAt), by: myName || "operator" }, extra || {});
   }
   function withTimeout(p, ms) { return new Promise((res, rej) => { const t = setTimeout(() => { const e = new Error("timed out"); e.code = "unavailable"; rej(e); }, ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); }); }
+  // RETIRED for new dispensing (item 4, zip 2): dispensing now uses the batch write (doConfirm) online and offline. This function is no longer called; it stays until the old queue is removed in a later stage.
   function queueIt(params, st, lines) {
     const rec = makeRecord(params, lines, { pending: true, bill: (() => { const m = money(); return m.total > 0 ? { unitPrice: m.unitPrice, total: m.total, paid: m.paid, outstanding: m.outstanding, status: m.status, method: m.paid > 0 ? D.method : "" } : null; })() });
     const okSaved = queue.add({ requestId: params.requestId, createdAt: Date.now(), summary: { patientName: rec.patientName, drugName: rec.drugName, qty: params.qty, unit: rec.unit }, params: params });
-    if (!okSaved) { D.msg = "This could not be saved on the phone (storage is full or blocked). Nothing was dispensed in the system. Try again when you are online."; D.msgClass = "err"; D.busy = false; renderAct(); return; }
-    D.result = { pending: true, text: recordText(rec), no: PCD.receiptNo(rec.requestId) }; D.busy = false; ok("Saved on this phone as PENDING SYNC. The server has not confirmed it and stock has not been reduced yet."); renderAct(); renderSync(); renderList();
+    if (!okSaved) { D.msg = "This could not be saved on this device (storage is full or blocked). Nothing was dispensed in the system. Try again when you are online."; D.msgClass = "err"; D.busy = false; renderAct(); return; }
+    D.result = { pending: true, text: recordText(rec), no: PCD.receiptNo(rec.requestId) }; D.busy = false; ok("Saved on this device as PENDING SYNC. The server has not confirmed it and stock has not been reduced yet."); renderAct(); renderSync(); renderList();
+  }
+  // what the batch write needs to know, taken from THIS screen's own data (no reads): see PCD.batchOps
+  function dispenseView(params) {
+    const acctId = params.finance ? (params.finance.customerId || ("dspca_" + params.finance.patientId)) : null;
+    return { order: D.order || null, rx: D.rx || null, drug: D.drug, batches: D.batches,
+      credit: { listenerDelivered: creditDelivered, account: acctId ? (creditAccounts.find(a => a.id === acctId) || null) : null },
+      firstRecordExists: false, pendingTaken: journal ? PCD.pendingTakenFromJournal(journal.list(), D.drugId, D.viewAt || 0) : {} };
   }
   async function doConfirm() {
     if (!D || D.busy) return;
@@ -984,26 +1008,70 @@
     const i = info(D.row), dr = D.drug;
     const summary = "Dispense " + params.qty + " " + (dr.baseUnit || "unit") + "(s) of " + dr.name + " to " + i.patientName + "?\n\n" + pl.allocations.map(a => "Batch " + (a.batchNumber || "none") + (a.expiryDate ? " (exp " + a.expiryDate + ")" : "") + ": " + a.qty).join("\n");
     const mny = money();
-    if (!confirm(summary + "\n\nTotal " + fmtMoney(mny.total) + " · paid " + fmtMoney(mny.paid) + " · credit " + fmtMoney(mny.outstanding) + (params.handedOver ? "" : "\n(Not handed over yet: can still be reversed if not given.)"))) return;
+    if (!confirm(summary + "\n\nTotal " + fmtMoney(mny.total) + " · paid " + fmtMoney(mny.paid) + " · credit " + fmtMoney(mny.outstanding) + (params.handedOver ? "" : "\n(Not handed over yet: can still be reversed if not given.)") + (journal && PCD.pendingForOrder(journal.list(), D.id).count ? "\n\nNOTE: " + PCD.pendingForOrder(journal.list(), D.id).count + " dispensing(s) of this prescription from this device are not confirmed by the server yet." : ""))) return;
     if (!(await creditLimitOk(params.finance, mny.outstanding))) return;
+    if (!journal) { D.msg = "This device cannot keep its safety record right now, so nothing was dispensed. Reload the page and try again."; D.msgClass = "err"; renderAct(); return; }
     D.busy = true; D.msg = ""; $("doneMsg").textContent = ""; renderAct();
-    if (navigator.onLine === false) {
-      if (confirm("There is no internet connection.\n\nSave this as PENDING SYNC on this phone? Stock will NOT be reduced until the server confirms it when you are back online.")) return queueIt(params, st, pl.allocations);
-      D.busy = false; renderAct(); return;
-    }
-    try {
-      const out = await withTimeout(PCD.runDispense(tools, Object.assign({}, params, { hook: mny.total > 0 ? PCX.financeHook(tools, params.finance) : null, candidateBatchIds: D.batches.map(b => b.id), asOf: new Date(), source: "online" })), 25000);
-      const rec = makeRecord(params, out.lines || pl.allocations, { total: out.duplicate ? null : st.prescribed, dispensedTo: out.duplicate ? null : PCD.r4(st.dispensed + params.qty), outstanding: out.duplicate ? null : out.outstanding, bill: mny.total > 0 ? { unitPrice: mny.unitPrice, total: mny.total, paid: mny.paid, outstanding: mny.outstanding, status: mny.status, method: mny.paid > 0 ? D.method : "" } : null });
-      D.result = { duplicate: !!out.duplicate, text: recordText(rec), no: PCD.receiptNo(rec.requestId) }; D.busy = false; D.requestId = PCD.newRequestId(); renderAct(); renderList();
-      ok("Dispensing confirmed by the server.");
-    } catch (err) {
-      D.busy = false;
-      if (PCD.isOfflineError(err)) {
-        if (confirm("The server could not be reached, so this could not be confirmed.\n\nSave it as PENDING SYNC on this phone? It will be sent when the connection returns. It is safe to send twice: stock can only be taken off once.")) return queueIt(params, st, pl.allocations);
-        D.msg = "Not confirmed. Nothing is saved on this phone. If you gave the medicine out, save it as pending or try again when the connection returns."; D.msgClass = "err";
-      } else { D.msg = PCD.friendlyError(err) + (role === "owner" && err && err.code === "permission-denied" ? "  [For the owner: " + PCD.technicalDetail(err) + ". Open 'Check my pharmacy access' below.]" : ""); D.msgClass = "err"; loadDrug(); }
-      renderAct();
-    }
+    // ONE write batch from this screen's own data: the receipt appears at once, online or offline; the server decides at sync (a refusal is kept in the journal and shown, never lost)
+    let built;
+    try { built = PCD.buildDispenseBatch(tools, Object.assign({}, params, { asOf: new Date(), finance: mny.total > 0 ? params.finance : null, view: dispenseView(params) })); }
+    catch (err) { D.busy = false; D.msg = PCD.friendlyError(err); D.msgClass = "err"; renderAct(); return; }
+    const out = built.result, rid = params.requestId;
+    const rec = makeRecord(params, out.lines || pl.allocations, { total: st.prescribed, dispensedTo: PCD.r4(st.dispensed + params.qty), outstanding: out.outstanding, bill: mny.total > 0 ? { unitPrice: mny.unitPrice, total: mny.total, paid: mny.paid, outstanding: mny.outstanding, status: mny.status, method: params.finance.method || "" } : null });
+    const line = { requestId: rid, orderId: D.id, drugId: D.drugId, drugName: dr.name, patientName: i.patientName, qty: params.qty, unit: dr.baseUnit || "unit", at: Date.now(), rxBefore: st.dispensed, allocations: (out.lines || []).map(l => ({ batchId: l.batchId || null, qty: l.qty })), rec: rec };
+    if (!journal.add(line)) { D.busy = false; D.msg = "This device could not save its safety record (storage is full or blocked), so nothing was dispensed. Free some space and try again."; D.msgClass = "err"; renderAct(); return; }
+    watchLine(rid);
+    const sent = built.commit();                     // not awaited: offline it only settles when the server answers
+    D.result = { requestId: rid, rec: rec, duplicate: false }; D.busy = false; D.requestId = PCD.newRequestId(); renderAct(); renderList(); renderSync();
+    sent.then(() => {}, err => markRefused(rid, err));
+  }
+
+  // ---------------------------------------------------------------- journal: watching each dispensing until the server has confirmed or refused it
+  const lineState = rid => { const l = journal && journal.get(rid); return l ? l.status : "confirmed"; };
+  function changed(rid) {
+    renderSync(); renderList(); if (tab === "history") renderHistory();
+    if (D && D.result && D.result.requestId === rid) renderAct(); else if (D && !D.result) renderAct();
+    renderRefusedBanner();
+  }
+  function stopWatch(rid) { const u = lineWatch.get(rid); if (u) { try { u(); } catch (e) {} lineWatch.delete(rid); } }
+  function watchLine(rid) {
+    if (lineWatch.has(rid) || !journal || !journal.get(rid)) return;
+    const u = onSnapshot(doc(db, "dispense_records", rid + "_0"), { includeMetadataChanges: true }, snap => {
+      const l = journal.get(rid); if (!l) { stopWatch(rid); return; }
+      if (snap.exists() && !snap.metadata.hasPendingWrites) { journal.remove(rid); stopWatch(rid); changed(rid); return; }   // a record the SERVER confirmed: the only way a pending line goes away
+      if (!snap.exists() && !snap.metadata.hasPendingWrites && !snap.metadata.fromCache && l.status === "pending") verifyGone(rid, 0);
+      else if (snap.exists() && snap.metadata.hasPendingWrites && l.status === "refused") { /* sent again by the SDK: wait */ }
+    }, () => {});
+    lineWatch.set(rid, u);
+  }
+  // the server shows no record and this device has nothing left to send: the dispensing was not accepted. (Not sure yet while other writes are still being sent: ask again later.)
+  async function verifyGone(rid, n) {
+    const mc = window.top.MC, empty = mc && mc.waitForPendingWrites ? await mc.waitForPendingWrites(1500) : false, l = journal && journal.get(rid);
+    if (!l || l.status !== "pending") return;
+    if (empty) { markRefused(rid, null); return; }
+    if (n < 12) setTimeout(() => { if (journal && journal.get(rid) && journal.get(rid).status === "pending") verifyGone(rid, n + 1); }, 5000);
+  }
+  // Why was it refused? The FIRST message uses only what is certain (permission, stopped order, the error code). A moment later, once this screen's own data has settled (the SDK takes this device's
+  // unsent write out of the view when the server refuses it), it is explained again from the data: another device dispensed first, or not enough stock. This device's own write is never counted as "another device".
+  function explainCtx(l, settled) {
+    const rx = rxOf(l.orderId), dr = drugs.find(d => d.id === l.drugId), mine = !!(rx && rx.lastRequestId === l.requestId);
+    return { canDispense: can("dispense.perform"), orderStatusNow: orders.has(l.orderId) ? "active" : "stopped", rxBefore: l.rxBefore, rxNow: settled && rx && !mine ? num(rx.qtyDispensed) : null,
+      stockNow: settled && dr ? num(dr.currentStockBase) : null, qty: l.qty };
+  }
+  function markRefused(rid, err) {
+    const l = journal && journal.get(rid); if (!l) return;
+    const ex = PCD.explainRefusal(err, explainCtx(l, false));
+    if (!(l.status === "refused" && l.known && !ex.known)) journal.update(rid, { status: "refused", reason: ex.text, why: ex.reason, known: ex.known, refusedAt: l.refusedAt || Date.now() });
+    stopWatch(rid); changed(rid);
+    setTimeout(() => {
+      const cur = journal && journal.get(rid); if (!cur || cur.status !== "refused" || cur.known) return;
+      const ex2 = PCD.explainRefusal(err, explainCtx(cur, true)); if (ex2.known) { journal.update(rid, { reason: ex2.text, why: ex2.reason, known: true }); changed(rid); }
+    }, 900);
+  }
+  function seenRefusal(rid) { if (journal && journal.get(rid) && journal.get(rid).status === "refused") { journal.remove(rid); changed(rid); } }
+  function renderRefusedBanner() {
+    const n = journal ? journal.list().filter(l => l.status === "refused").length : 0, el = $("refusedBanner"); if (!el) return;
+    el.classList.toggle("hidden", n === 0); el.innerHTML = n ? '<b>' + n + ' dispensing' + (n === 1 ? "" : "s") + ' not accepted by the server.</b> The medicine may already have been handed over. Open <a href="#" data-act="gohist">History</a> to see why and decide.' : "";
   }
 
   // ---------------------------------------------------------------- waiting-to-sync box
@@ -1014,7 +1082,7 @@
     $("syncBtn").disabled = syncing || wait.length === 0; $("syncBtn").textContent = syncing ? "Sending…" : "Send waiting items now";
     $("syncList").innerHTML = items.map(x => '<div class="pt" style="cursor:default"><div class="pt-name">' + esc(x.summary.patientName) + " · " + esc(x.summary.drugName) + " · " + esc(x.summary.qty) + " " + esc(x.summary.unit) + '(s) <span class="chip ' + (x.status === "conflict" ? "bad" : "warn") + '">' + (x.status === "conflict" ? "Problem" : "Pending sync") + "</span></div>" +
       '<div class="pt-meta">Saved ' + esc(fmtWhen(x.createdAt)) + (x.message ? "<br>" + esc(x.message) : "") + "</div>" +
-      (x.status === "conflict" ? '<div class="op-actions" style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn-small btn-secondary" data-q="retry" data-r="' + esc(x.requestId) + '">Try again</button><button type="button" class="btn-small btn-danger-outline" data-q="discard" data-r="' + esc(x.requestId) + '">Remove from this phone</button></div>' : "") + "</div>").join("");
+      (x.status === "conflict" ? '<div class="op-actions" style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn-small btn-secondary" data-q="retry" data-r="' + esc(x.requestId) + '">Try again</button><button type="button" class="btn-small btn-danger-outline" data-q="discard" data-r="' + esc(x.requestId) + '">Remove from this device</button></div>' : "") + "</div>").join("");
   }
   async function syncNow(quiet) {
     if (syncing || !queue || !queue.list().some(x => x.status !== "conflict") || navigator.onLine === false) return;
@@ -1027,11 +1095,11 @@
   }
   async function discardItem(requestId) {
     const it = queue.list().find(x => x.requestId === requestId); if (!it) return;
-    const reason = prompt("Remove this from the phone?\n\nThe server never confirmed it, so no stock was taken off. If the medicine WAS handed to the patient, tell the pharmacist in charge so stock is corrected.\n\nWhy are you removing it? (at least 3 letters)");
+    const reason = prompt("Remove this from this device?\n\nThe server never confirmed it, so no stock was taken off. If the medicine WAS handed to the patient, tell the pharmacist in charge so stock is corrected.\n\nWhy are you removing it? (at least 3 letters)");
     if (reason === null) return; if (reason.trim().length < 3) { alert("Please write a short reason."); return; }
     try {
       await setDoc(doc(db, "pc_audit_logs", "dispq_" + requestId), { businessId: businessId, facilityId: facilityId, schemaVersion: 1, createdBy: me.id, createdAt: serverTimestamp(), clientCreatedAt: Date.now(), actorUid: me.id, actorName: myName, action: "dispense.queue_discard", recordPath: "prescriptions/" + it.params.orderId, patientId: null, orderId: it.params.orderId, qty: it.params.qty, reason: reason.trim(), lastProblem: it.message || "", at: serverTimestamp() });
-    } catch (e) { if (!confirm("The removal could not be logged (no connection or no permission). Remove it from this phone anyway?")) return; }
+    } catch (e) { if (!confirm("The removal could not be logged (no connection or no permission). Remove it from this device anyway?")) return; }
     queue.remove(requestId); renderSync(); renderList(); if (D && !D.result) renderAct();
   }
 
@@ -1095,26 +1163,40 @@
   // ---------------------------------------------------------------- history
   function groupRecords(list) {
     const g = {}; list.forEach(r => { const k = r.requestId || r.id; (g[k] = g[k] || []).push(r); });
-    return Object.keys(g).map(k => { const ls = g[k].sort((a, b) => a.lineNo - b.lineNo), f = ls[0]; return { key: k, lines: ls, f: f, qty: PCD.r4(ls.reduce((s, x) => s + num(x.qtyDispensed), 0)), at: tsMs(f.dispensedAt) || num(f.clientDispensedAt) }; }).sort((a, b) => b.at - a.at);
+    return Object.keys(g).map(k => { const ls = g[k].sort((a, b) => a.lineNo - b.lineNo), f = ls[0]; return { key: k, lines: ls, f: f, qty: PCD.r4(ls.reduce((s, x) => s + num(x.qtyDispensed), 0)), at: tsMs(f.dispensedAt) || num(f.clientDispensedAt), pending: ls.some(x => x._pending) }; }).sort((a, b) => b.at - a.at);
   }
   function startHistory() {
     const month = $("hMonth").value || localDay().slice(0, 7);
     if (unsubHist && hMonthLoaded === month) { renderHistory(); return; }
     if (unsubHist) { try { unsubHist(); } catch (e) {} }
     hMonthLoaded = month; hRecords = [];
-    unsubHist = onSnapshot(query(collection(db, "dispense_records"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("dispensedMonth", "==", month), limit(1000)), s => { hRecords = s.docs.map(x => ({ id: x.id, ...x.data() })); renderHistory(); if (tab === "reports") renderReports(); },
+    unsubHist = onSnapshot(query(collection(db, "dispense_records"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("dispensedMonth", "==", month), limit(1000)), { includeMetadataChanges: true }, s => { hRecords = s.docs.map(x => ({ id: x.id, ...x.data(), _pending: x.metadata.hasPendingWrites })); renderHistory(); if (tab === "reports") renderReports(); },
       err => { $("hList").innerHTML = '<div class="empty">' + esc(err && err.code === "permission-denied" ? "You do not have permission to view dispensing records." : "Could not load dispensing history. Check your internet connection.") + "</div>"; });
   }
+  const NOT_SYNCED = '<span style="color:var(--warn); font-weight:700;">⏳ not synced yet</span>';   // the same small mark Sales uses
   function renderHistory() {
-    const q = $("hq").value.trim().toLowerCase();
-    const gs = groupRecords(hRecords).filter(g => !q || (String(g.f.patientName) + " " + g.f.drugName + " " + g.f.dispensedByName).toLowerCase().indexOf(q) >= 0);
-    $("hList").innerHTML = gs.length ? gs.map(g => '<div class="pt" data-g="' + esc(g.key) + '"><div class="pt-name">' + esc(g.f.drugName) + " · " + esc(g.qty) + " " + esc(g.f.qtyUnit || "") + '(s) <span class="chip ok">Confirmed</span></div><div class="pt-meta">' + esc(g.f.patientName) + " · " + esc(fmtWhen(g.at)) + " · " + esc(g.f.dispensedByName || g.f.dispensedBy) + (g.f.source === "offline_replay" ? " · done offline, confirmed later" : "") + "<br>" + g.lines.map(l => "Batch " + esc(l.batchNumber || "none") + ": " + esc(l.qtyDispensed)).join(" · ") + "</div></div>").join("") : '<div class="empty">No dispensing recorded for this month.</div>';
+    const q = $("hq").value.trim().toLowerCase(), match = t => !q || String(t).toLowerCase().indexOf(q) >= 0;
+    const gs = groupRecords(hRecords).filter(g => match(String(g.f.patientName) + " " + g.f.drugName + " " + g.f.dispensedByName));
+    const keys = new Set(groupRecords(hRecords).map(g => g.key));
+    // this user's journal lines: a refused one ALWAYS shows (until Seen); a pending one shows when the month list does not hold it yet
+    const jl = (journal ? journal.list() : []).filter(l => (l.status === "refused" || !keys.has(l.requestId)) && match(l.patientName + " " + l.drugName)).sort((a, b) => b.at - a.at);
+    const jrow = l => '<div class="pt" data-j="' + esc(l.requestId) + '"' + (l.status === "refused" ? ' style="border-color:var(--danger)"' : "") + '><div class="pt-name">' + esc(l.drugName) + " · " + esc(l.qty) + " " + esc(l.unit || "") + '(s) ' +
+      (l.status === "refused" ? '<span class="chip bad">not accepted by the server</span>' : NOT_SYNCED) + '</div><div class="pt-meta">' + esc(l.patientName) + " · " + esc(fmtWhen(l.at)) + " · " + esc(myName || "") +
+      (l.status === "refused" ? '<br><b>' + esc(l.reason) + '</b></div><div class="op-actions" style="margin-top:6px"><button type="button" class="btn-small btn-secondary" data-act="seen" data-r="' + esc(l.requestId) + '">Seen</button></div>' : "</div>") + "</div>";
+    const rows = jl.map(jrow).concat(gs.map(g => '<div class="pt" data-g="' + esc(g.key) + '"><div class="pt-name">' + esc(g.f.drugName) + " · " + esc(g.qty) + " " + esc(g.f.qtyUnit || "") + '(s) ' + (g.pending || lineState(g.key) === "pending" ? NOT_SYNCED : '<span class="chip ok">Confirmed</span>') + '</div><div class="pt-meta">' + esc(g.f.patientName) + " · " + esc(fmtWhen(g.at)) + " · " + esc(g.f.dispensedByName || g.f.dispensedBy) + (g.f.source === "offline_replay" ? " · done offline, confirmed later" : "") + "<br>" + g.lines.map(l => "Batch " + esc(l.batchNumber || "none") + ": " + esc(l.qtyDispensed)).join(" · ") + "</div></div>"));
+    $("hList").innerHTML = rows.length ? rows.join("") : '<div class="empty">No dispensing recorded for this month.</div>';
+  }
+  function showJournalRecord(rid) {
+    const l = journal && journal.get(rid); if (!l) return; const card = $("recCard"); card.classList.remove("hidden"); card._no = PCD.receiptNo(rid);
+    card._text = recordText(Object.assign({}, l.rec, { pending: l.status === "pending", refused: l.status === "refused", refusedReason: l.why || "" }));
+    card.innerHTML = '<h2>Receipt ' + esc(card._no) + '</h2>' + (l.status === "refused" ? '<div class="alert-box"><b>Not accepted by the server.</b> ' + esc(l.reason) + "</div>" : '<div style="color:var(--warn);font-weight:700;margin-bottom:6px">⏳ not synced yet</div>') +
+      '<div class="recordtext">' + esc(card._text) + "</div>" + RECEIPT_BTNS + '<button type="button" class="btn-small btn-secondary" data-act="hclose" style="margin-top:10px;width:100%">Close</button>'; card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function showRecord(key) {
     const g = groupRecords(hRecords).find(x => x.key === key); if (!g) return;
     const f = g.f, rx = rxOf(f.prescriptionId), ord = orders.get(f.prescriptionId) || stoppedOrders.get(f.prescriptionId) || null; loadBusiness();
     const rec = { requestId: g.key, lines: g.lines.map(l => ({ batchNumber: l.batchNumber, expiryDate: l.expiryDate, qty: l.qtyDispensed })), qty: g.qty, unit: f.qtyUnit || "unit", drugName: f.drugName, patientName: f.patientName, regNo: regNos[f.patientId] || "", frequency: freqOf(ord), when: fmtWhen(g.at), by: f.dispensedByName || f.dispensedBy,
-      total: rx ? rx.qtyPrescribed : null, dispensedTo: rx ? rx.qtyDispensed : null, outstanding: rx ? rx.qtyOutstanding : null };
+      total: rx ? rx.qtyPrescribed : null, dispensedTo: rx ? rx.qtyDispensed : null, outstanding: rx ? rx.qtyOutstanding : null, pending: g.pending || lineState(g.key) === "pending" };
     const card = $("recCard"); card.classList.remove("hidden"); card._no = PCD.receiptNo(g.key);
     const paint = () => { card._text = recordText(rec); card._no = PCD.receiptNo(g.key, rec.receiptNumber); const t = card.querySelector(".recordtext"); if (t) t.textContent = card._text; const h = card.querySelector("h2"); if (h) h.textContent = "Receipt " + card._no; };
     card.innerHTML = '<h2>Receipt ' + esc(card._no) + '</h2><div class="recordtext"></div>' + RECEIPT_BTNS + '<button type="button" class="btn-small btn-secondary" data-act="hclose" style="margin-top:10px;width:100%">Close</button>';
@@ -1167,7 +1249,9 @@
     $("gateCard").classList.add("hidden"); $("mainArea").classList.remove("hidden");
     $("tabReports").classList.toggle("hidden", !can("dispense.report"));
     $("cnBar").classList.toggle("hidden", !can("treatment.prescribe"));   // Stage C: only users who may prescribe can request a consumable
-    queue = PCD.Queue(window.localStorage, "mcDispQ:" + me.id + ":" + facilityId);
+    queue = PCD.Queue(window.localStorage, "mcDispQ:" + me.id + ":" + facilityId);   // the OLD queue: kept only so items saved before this version can still be shown and sent
+    journal = PCD.makeJournal(window.localStorage, me.id, facilityId); journal.list().forEach(l => { if (l.status === "pending") watchLine(l.requestId); }); renderRefusedBanner();
+    $("refusedBanner").addEventListener("click", e => { if (e.target.closest("[data-act=gohist]")) { e.preventDefault(); document.querySelector('#tabs [data-t="history"]').click(); } });
     $("hMonth").value = $("rMonth").value = localDay().slice(0, 7);
     renderSync();
     const mark = s => { const b = $("netBadge"); b.textContent = s.metadata.fromCache ? "offline (cached)" : "online (synced)"; b.className = "badge " + (s.metadata.fromCache ? "offline" : "online"); };
@@ -1178,10 +1262,10 @@
     onSnapshot(query(collection(db, "prescriptions"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("status", "==", "pending"), limit(500)), s => { rxFirst.pending = true; rxPending = new Map(s.docs.map(x => [x.id, { id: x.id, ...x.data() }])); renderList(); if (D && !D.result) { D.rx = rxOf(D.id); D.row = allRows().find(r => r.id === D.id) || D.row; renderAct(); } }, () => {});
     onSnapshot(query(collection(db, "pc_allergies"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("status", "==", "active"), limit(1000)), s => { allergies = s.docs.map(x => ({ id: x.id, ...x.data() })); renderList(); }, () => {});
     onSnapshot(query(collection(db, "drugs"), where("businessId", "==", businessId), where("shopId", "==", facilityId)), s => { drugs = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => d.name && d.active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name))); }, () => {});
-    onSnapshot(query(collection(db, "credit_accounts"), where("businessId", "==", businessId), where("shopId", "==", facilityId)), s => { creditAccounts = s.docs.map(d => ({ id: d.id, ...d.data() })); }, () => {});
+    onSnapshot(query(collection(db, "credit_accounts"), where("businessId", "==", businessId), where("shopId", "==", facilityId)), s => { creditAccounts = s.docs.map(d => ({ id: d.id, ...d.data() })); creditDelivered = true; }, () => {});
     onSnapshot(query(collection(db, "consumable_items"), where("businessId", "==", businessId), where("facilityId", "==", facilityId)), s => { consItems = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name))); if (tab === "cons") renderCons(); }, () => {});
     onSnapshot(query(collection(db, "consumable_bundles"), where("businessId", "==", businessId), where("facilityId", "==", facilityId)), s => { consBundles = s.docs.map(d => ({ id: d.id, ...d.data() })); if (tab === "cons") renderCons(); }, () => {});
-    window.addEventListener("online", () => { syncNow(true); if (D && !D.result) renderAct(); });
+    window.addEventListener("online", () => { syncNow(true); if (journal) journal.list().forEach(l => { if (l.status === "pending") watchLine(l.requestId); }); if (D && !D.result) renderAct(); });
     window.addEventListener("offline", () => { if (D && !D.result) renderAct(); });
     setInterval(() => { syncNow(true); }, 30000); setTimeout(() => syncNow(true), 3000);
   }
@@ -1214,7 +1298,7 @@
   $("consTab").addEventListener("input", e => { const t = e.target; if (t.dataset && t.dataset.cq) { consSel[t.dataset.cq] = t.value; const btn = document.querySelector('#consTab [data-cx="use"]'); if (btn) { const n = Object.keys(consSel).filter(k => num(consSel[k]) > 0).length; btn.disabled = !n || consBusy || !canUseCons(); btn.textContent = "Record " + n + " consumable(s) used"; } } else if (t.id === "cxProc") consCtx.procedure = t.value; });
   $("consTab").addEventListener("change", e => { if (e.target.id === "cxOrder") consCtx.orderId = e.target.value; });
   $("list").addEventListener("click", e => { const el = e.target.closest("[data-id]"); if (el) openRow(el.dataset.id); });
-  $("hList").addEventListener("click", e => { const el = e.target.closest("[data-g]"); if (el) showRecord(el.dataset.g); });
+  $("hList").addEventListener("click", e => { const sb = e.target.closest("[data-act=seen]"); if (sb) { seenRefusal(sb.dataset.r); return; } const j = e.target.closest("[data-j]"); if (j) { showJournalRecord(j.dataset.j); return; } const el = e.target.closest("[data-g]"); if (el) showRecord(el.dataset.g); });
   $("syncList").addEventListener("click", e => {
     const b = e.target.closest("[data-q]"); if (!b) return;
     if (b.dataset.q === "retry") { queue.update(b.dataset.r, { status: "pending", message: "" }); renderSync(); syncNow(false); } else discardItem(b.dataset.r);
@@ -1257,7 +1341,7 @@
     else if (a === "pickdrug") { D.drugId = b.dataset.d; D.medOk = false; D.qty = ""; D.picks = {}; loadDrug(); renderAct(); }
     else if (a === "manual") { const p = plan(stockState()); D.picks = {}; p.allocations.forEach(x => { D.picks[x.batchId] = x.qty; }); D.mode = "manual"; renderAct(); }
     else if (a === "auto") { D.mode = "fefo"; D.picks = {}; renderAct(); }
-    else if (/^r(share|text|pdf|print)$/.test(a) && D.result) receiptAction(a, D.result.text, D.result.no);
+    else if (/^r(share|text|pdf|print)$/.test(a) && D.result) receiptAction(a, resText(), resNo(D.result));
   });
 
   onAuthStateChanged(auth, async (user) => {

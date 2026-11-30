@@ -6,7 +6,7 @@
    - picks stock batches first-expiry-first-out (the same expiry rules as sales.html: no expiry date = never expires, sorted last)
    - refuses expired stock, negative stock, over-dispensing and repeated submissions
    - writes batch + medicine stock, stock movement, dispensing record, prescription and audit record in ONE transaction
-   - keeps a phone-side queue for dispensing started offline (a queued item is NOT a confirmed stock deduction)
+   - keeps a device-side queue for dispensing started offline (a queued item is NOT a confirmed stock deduction)
    It never writes to pc_treatment_events or pc_mar_records: dispensing is not administration.
 
    Collections written (names fixed by the team Data Contract): prescriptions, dispense_records.
@@ -401,7 +401,7 @@
     }
     var S = { orderSnap: snapOfDoc(p.orderId, view.order || null), rxSnap: snapOfDoc(p.orderId, view.rx || null), drugSnap: snapOfDoc(p.drugId, drug), batchSnaps: batchSnaps, hookState: hookState };
     var q = Object.assign({}, p, { hook: hook, source: "device_batch" });
-    applyDispense(tools, tools.writeBatch(), S, q, qty, p.asOf || new Date(), true);
+    ops.result = applyDispense(tools, tools.writeBatch(), S, q, qty, p.asOf || new Date(), true);   // the plan and totals (lines, status, outstanding): for the receipt; not part of the writes
     return ops;
   }
   /* The page's call: builds the ops with batchOps, puts them into ONE writeBatch, returns { ops, commit() }. Nothing is sent until commit() (offline, commit() resolves only when the server accepts it, as with Sales).
@@ -409,10 +409,52 @@
   function buildDispenseBatch(tools, params) {
     if (!tools.writeBatch || !tools.increment) throw PCDError("no_batch_tools", "This page cannot write a batch.");
     var ops = batchOps(Object.assign({}, params, { sentinels: { serverTimestamp: tools.serverTimestamp, increment: tools.increment } }));
-    var first = null, result = null;
     var b = tools.writeBatch(tools.db);
     ops.forEach(function (o) { var i = o.path.indexOf("/"), ref = tools.doc(tools.db, o.path.slice(0, i), o.path.slice(i + 1)); if (o.op === "set") b.set(ref, o.data); else b.update(ref, o.data); });
-    return { ops: ops, duplicate: ops.length === 0, requestId: params.requestId, commit: function () { return ops.length ? b.commit() : Promise.resolve(); } };
+    return { ops: ops, result: ops.result || { duplicate: true, lines: [] }, duplicate: ops.length === 0, requestId: params.requestId, commit: function () { return ops.length ? b.commit() : Promise.resolve(); } };
+  }
+
+  // ---------------------------------------------------------------- the journal (a watch list, NOT a queue)
+  /* One line per batch-written dispensing of THIS user in THIS facility (key "pcdj:<uid>:<facilityId>" in localStorage; logout removes only mcProfile, so it survives). The data itself is carried by the SDK's own
+     persistent write queue; the journal only remembers that a dispensing was started, so a refusal at sync can never be lost. A line is removed ONLY when a server-confirmed record is seen (page) or the
+     pharmacist presses "Seen" on a refused line. line: { requestId, orderId, drugId, drugName, patientName, qty, unit, at, status: "pending" | "refused", reason, rxBefore, allocations: [{ batchId, qty }], rec (the receipt data) } */
+  function makeJournal(storage, uid, facilityId) {
+    var key = "pcdj:" + uid + ":" + facilityId;
+    function read() { try { var v = JSON.parse(storage.getItem(key) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+    function write(a) { try { storage.setItem(key, JSON.stringify(a)); return true; } catch (e) { return false; } }
+    return {
+      key: key, list: read,
+      get: function (rid) { return read().filter(function (l) { return l.requestId === rid; })[0] || null; },
+      add: function (line) { if (!line || !line.requestId) return false; var a = read().filter(function (l) { return l.requestId !== line.requestId; }); a.push(Object.assign({ status: "pending", reason: "", seen: false, v: 1 }, line)); return write(a); },
+      update: function (rid, patch) { var a = read(), hit = false; a.forEach(function (l) { if (l.requestId === rid) { Object.assign(l, patch); hit = true; } }); return hit ? write(a) : false; },
+      remove: function (rid) { var a = read(), n = a.filter(function (l) { return l.requestId !== rid; }); return n.length === a.length ? false : write(n); }
+    };
+  }
+  // quantities this device already dispensed (pending lines written AFTER the page read its stock) that the page's view does not show yet: { <batchId>: n, "": n for stock with no batch record }
+  function pendingTakenFromJournal(lines, drugId, since) {
+    var out = {};
+    (lines || []).forEach(function (l) {
+      if (l.status !== "pending" || l.drugId !== drugId || !(num(l.at) > num(since))) return;
+      (l.allocations || []).forEach(function (a) { var k = a.batchId || ""; out[k] = r4(num(out[k]) + num(a.qty)); });
+    });
+    return out;
+  }
+  // a pending dispensing of this prescription on this device (pending lines only)
+  function pendingForOrder(lines, orderId) {
+    var n = 0, q = 0; (lines || []).forEach(function (l) { if (l.status === "pending" && l.orderId === orderId) { n++; q = r4(q + num(l.qty)); } }); return { count: n, qty: q };
+  }
+  var REFUSAL_TAIL = "The medicine may already have been handed over: the pharmacist must decide what to do. Nothing was recorded by the server, so stock and money are unchanged there.";
+  /* Why did the server not accept it? Plain words when the cause is known from what this device can see.
+     err: the commit error (or null when only the missing record is known). ctx: { canDispense, orderStatusNow, rxBefore, rxNow, stockNow, qty }. Returns { known, reason, text } (text = reason + the tail). */
+  function explainRefusal(err, ctx) {
+    ctx = ctx || {}; var code = err && err.code ? String(err.code).replace(/^firestore\//, "") : "", why = "", known = true;
+    if (ctx.canDispense === false) why = "You no longer have permission to dispense.";
+    else if (ctx.orderStatusNow && ctx.orderStatusNow !== "active") why = "The prescription was stopped or changed on another device.";
+    else if (ctx.rxNow != null && ctx.rxBefore != null && num(ctx.rxNow) > num(ctx.rxBefore) + 1e-9) why = "This prescription was already dispensed (or part dispensed) on another device, so this screen was out of date.";
+    else if (ctx.stockNow != null && ctx.qty != null && num(ctx.stockNow) + 1e-9 < num(ctx.qty)) why = "There was not enough stock when the server checked.";
+    else if (code === "not-found") why = "A record this dispensing needed was not found on the server (this screen may have been out of date).";
+    else { known = false; why = "The server did not accept it (the cause is not known on this device" + (code ? ": " + code : "") + ")."; }
+    return { known: known, reason: why, text: why + " " + REFUSAL_TAIL };
   }
 
   // stock that is below zero in the view (this device's own screen warns; nothing else is changed)
@@ -455,7 +497,7 @@
     return out;
   }
 
-  // ---------------------------------------------------------------- phone-side queue for dispensing started offline
+  // ---------------------------------------------------------------- device-side queue for dispensing started offline
   // A queued item is a REQUEST, not a stock deduction. Nothing is deducted until the server confirms it in runDispense.
   function Queue(storage, key) {
     function read() { try { return JSON.parse(storage.getItem(key) || "[]"); } catch (e) { return []; } }
@@ -470,7 +512,7 @@
   }
 
   /* OFFLINE SAFETY. A dispensing saved offline has NOT reduced the server stock yet, but that stock is spoken for. The queue key is per signed-in user
-     ("mcDispQ:<userId>:<facilityId>"), so two people using the same phone or computer offline must see EACH OTHER'S saved dispensing, not only their own.
+     ("mcDispQ:<userId>:<facilityId>"), so two people using the same device offline must see EACH OTHER'S saved dispensing, not only their own.
      Returns the queued items of every user of this device for this facility (conflicts excluded). Other screens may use reservedByDrug() to show the stock that is really left. */
   function deviceQueued(storage, facilityId) {
     var out = [], suffix = ":" + facilityId;
@@ -663,7 +705,8 @@
     consumableRequest: consumableRequest, isConsumableItem: isConsumableItem, stockLine: stockLine,
     closeVisitWrites: closeVisitWrites, takeHomeVisit: takeHomeVisit,
     INGREDIENT_IGNORE: INGREDIENT_IGNORE, ingredientWords: ingredientWords, duplicateOrders: duplicateOrders, duplicateText: duplicateText,
-    batchOps: batchOps, buildDispenseBatch: buildDispenseBatch, applyDispense: applyDispense, belowZero: belowZero,
+    batchOps: batchOps, makeJournal: makeJournal, pendingTakenFromJournal: pendingTakenFromJournal, pendingForOrder: pendingForOrder, explainRefusal: explainRefusal, REFUSAL_TAIL: REFUSAL_TAIL,
+    buildDispenseBatch: buildDispenseBatch, applyDispense: applyDispense, belowZero: belowZero,
     receiptText: receiptText, receiptNo: receiptNo, RECEIPT_KEEP: RECEIPT_KEEP, RECEIPT_UNCONFIRMED: RECEIPT_UNCONFIRMED, RECEIPT_REFUSED: RECEIPT_REFUSED, FREQ_MISSING: FREQ_MISSING };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCD = api;
 })(typeof window !== "undefined" ? window : this);
