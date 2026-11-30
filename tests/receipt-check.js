@@ -13,7 +13,7 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
     return { ctx, page, f, out: () => page.evaluate(() => window.__out) };
   }
   const dispense = async (p, pay) => { await p.f.locator('#list .pt[data-id="o1"]').click(); await p.f.locator("#cPat").check(); await p.f.locator("#cMed").check(); await p.f.locator("#qDo").fill("5");
-    await p.f.locator('#actCard [data-act="pay"][data-m="' + pay + '"]').click(); await p.f.locator('#actCard [data-act="confirm"]').click(); await p.f.locator("#actCard .recordtext").waitFor(); };
+    await p.f.locator('#actCard [data-act="pay"][data-m="' + pay + '"]').click(); await p.f.locator('#actCard [data-act="confirm"]').click(); await p.f.locator("#actCard .recordtext").waitFor(); await p.f.locator("#actCard h2", { hasText: "Dispensed and confirmed" }).waitFor(); };   // the receipt is instant and says 'not synced yet' until the server has answered
 
   // 1. confirmed, paid in full, the order states a frequency
   { const p = await open("?sched=1"); await dispense(p, "full");
@@ -47,7 +47,7 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
 
   // 4. saved offline: every shared, saved or printed copy says NOT YET CONFIRMED by the server; the screen shows the small mark
   { const p = await open("?sched=1"); await p.f.locator('#list .pt[data-id="o1"]').click(); await p.f.locator("#cPat").check(); await p.f.locator("#cMed").check(); await p.f.locator("#qDo").fill("5"); await p.f.locator('#actCard [data-act="pay"][data-m="full"]').click();
-    await p.ctx.setOffline(true); await p.page.waitForTimeout(300); await p.f.locator('#actCard [data-act="confirm"]').click(); await p.f.locator("#actCard .recordtext").waitFor();
+    await p.ctx.setOffline(true); await p.page.evaluate(() => window.__hb.setNet(false)); await p.page.waitForTimeout(300); await p.f.locator('#actCard [data-act="confirm"]').click(); await p.f.locator("#actCard .recordtext").waitFor();
     const t = await p.f.locator("#actCard .recordtext").innerText(); assert.equal((t.match(/NOT YET CONFIRMED by the server/g) || []).length, 2); assert.match(await p.f.locator("#actCard").innerText(), /⏳ not synced yet/);
     for (const a of ["rshare", "rtext", "rpdf", "rprint"]) await p.f.locator('#actCard [data-act="' + a + '"]').click(); await p.page.waitForTimeout(300);
     const out = await p.out(); assert.equal(out.length, 4); out.forEach(o => assert.match(o[1], /NOT YET CONFIRMED by the server/, "the " + o[0] + " copy carries the warning"));

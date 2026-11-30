@@ -1,5 +1,6 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Pharmacy test harness</title></head>
 <body style="margin:0"><iframe id="f" src="/pharmacy.html" style="border:0;width:100vw;height:100vh"></iframe>
+<script src="/tests/batch-core.js"></script>
 <script>
 /* Test harness: pretends to be the app shell (window.top.MC.api) with an in-memory Firestore, so pharmacy.html can be exercised in a real browser. */
 (function () {
@@ -85,6 +86,7 @@
     }
   };
   window.MC = { api: function () { return api; }, go: function () {}, home: function () {} };
+  PCBatchCore.install({ api: api, store: store, ver: ver, notifyAll: notifyAll });   // writeBatch, increment, pending writes (tests/batch-core.js)
   window.mcShareText = function (t) { window.__shared = t; return Promise.resolve("copied"); };
   window.mcPrintText = function (t) { window.__printed = t; };
 })();

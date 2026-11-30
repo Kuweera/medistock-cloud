@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>mc-core counter test page</title>
+<script type="module">
+  // the REAL mc-core.js; the Firebase SDK it imports is served by tests/mc-core-counter-check.js (a stand-in)
+  import { startCore } from "/mc-core.js";
+  window.__ready = (async () => { const MC = await startCore({ frames: [] }); window.MC = MC; return !!MC.profile; })().catch(e => { window.__err = String(e && e.stack || e); return false; });
+</script>
