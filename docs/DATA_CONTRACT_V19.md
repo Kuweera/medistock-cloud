@@ -209,4 +209,11 @@ Wording rule: notifications are "scheduled on this device", never "delivered".
 
 ## 25. Naming and reviewers (2026-11-30)
 - The menu entry for `investigations.html` is "Test catalogue and ranges" (the page title is unchanged; it holds the ranges import).
-- Range and rule reviewers: anyone holding `ranges.approve` (clinical guidelines and reference ranges permission), who is not the person who imported the draft. This is a process rule (the importer does not approve their own import); I have not verified that the rules enforce it.
+- Range and rule reviewers: anyone holding `ranges.approve` (clinical guidelines and reference ranges permission), who is not the person who imported the draft. Self-approval is not blocked by the rules: it is recorded (`selfApproved`) and labelled. That the importer does not approve their own import is a process rule.
+
+## 26. Rules v32: approve sets the dates (2026-11-30)
+- Found on the owner's phone: an imported draft has no `effectiveDate` and the approve form had no date field, so no draft could be approved. Developer 4 read the rules and was right that they also forbade the write.
+- Change (both `pc_reference_ranges` and `pc_alert_rules`, approve branch only): `effectiveDate` and `reviewDate` may change in the approving write; they are checked on the NEW document (effective date a 10-character string; review date empty or 10 characters and not before the effective date). The app checks that it is a real calendar date. Nothing else may change in that write.
+- The engine uses an approved item only when its effective date is not after the visit date; before that the state is `not_configured`, never normal.
+- Emulator test: `v32 approve with dates` (no date, bad shape, non-string, review before effective, another field changed, no permission: refused; with dates: allowed; both collections).
+- Risk: the approve branch is near the 1000-expression budget; CI is the check. If it fails, I will move the date checks into one function.
