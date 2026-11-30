@@ -1,6 +1,7 @@
 rules_version = '2';
 
 // MediStock Cloud — multi-shop roles & security (v19 verified in CI run #68; v20 journey field proposed)
+// v32 (Lead, PROPOSED): approving a range or alert rule may set effectiveDate and reviewDate in the same write; the dates are checked on the NEW document (an imported draft has none). Developer 4 found the gap on the owner's phone.
 // v31 (Lead): FIX found on the owner's phone: the import screen asks the server whether each id exists, and for a MISSING id the old read rule on pc_reference_ranges and pc_alert_rules was refused (resource.data on a missing document), so every item read 'already used by another facility' and nothing could be imported. Reads of a missing id are now allowed (isSignedIn and resource == null); existing documents are unchanged.
 // v30 (Lead, PROPOSED): treatment reminders (Developer 4 request R3): pc_reminder_settings (one per facility, settings.manage) and pc_reminder_acks (create-only, 'I have seen this'; records no dose). No existing collection changes.
 // v29 (Lead, PROPOSED): owner-approved data-entry limits applied on the server: glucose above 0 with a unit-dependent maximum (mg/dL 1000, mmol/L 55.5, unit required); diastolic below systolic when both are given; device glucose status (glucoseStatus below_device_range | above_device_range, then no numeric glucose; glucoseDevice optional). Technical validation only, never clinical interpretation.
@@ -1880,11 +1881,11 @@ service cloud.firestore {
         (resource.data.approvalStatus == 'draft' && request.resource.data.approvalStatus == 'approved' && hasPerm(resource.data.businessId, 'ranges.approve')
           && request.resource.data.approvedBy == request.auth.uid && request.resource.data.approvedAt == request.time
           && request.resource.data.selfApproved == (resource.data.createdBy == request.auth.uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'approvedByName', 'approvedAt', 'selfApproved', 'reviewerCredential', 'approvalNote', 'updatedAt', 'updatedBy'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'approvedByName', 'approvedAt', 'selfApproved', 'reviewerCredential', 'approvalNote', 'effectiveDate', 'reviewDate', 'updatedAt', 'updatedBy'])
           && request.resource.data.get('reviewerCredential', '') is string && request.resource.data.get('reviewerCredential', '').size() >= 2 && request.resource.data.get('reviewerCredential', '').size() <= 100   // v27: the approver states who they are (clinical attestation)
           && request.resource.data.get('approvalNote', '') is string && request.resource.data.get('approvalNote', '').size() <= 500
-          && resource.data.get('effectiveDate', '') is string && resource.data.get('effectiveDate', '').size() == 10
-          && (resource.data.get('reviewDate', '') == '' || (resource.data.reviewDate.size() == 10 && resource.data.reviewDate >= resource.data.effectiveDate)))
+          && request.resource.data.get('effectiveDate', '') is string && request.resource.data.get('effectiveDate', '').size() == 10   // v32: the reviewer sets the dates in the approving write
+          && (request.resource.data.get('reviewDate', '') == '' || (request.resource.data.reviewDate is string && request.resource.data.reviewDate.size() == 10 && request.resource.data.reviewDate >= request.resource.data.effectiveDate)))
         ||
         // 3. replace the previous approved version in the SAME commit that approves the newer one (same range key, same facility, higher version)
         (resource.data.approvalStatus == 'approved' && request.resource.data.approvalStatus == 'superseded' && hasPerm(resource.data.businessId, 'ranges.approve')
@@ -1955,11 +1956,11 @@ service cloud.firestore {
         (resource.data.approvalStatus == 'draft' && request.resource.data.approvalStatus == 'approved' && hasPerm(resource.data.businessId, 'ranges.approve')
           && request.resource.data.approvedBy == request.auth.uid && request.resource.data.approvedAt == request.time
           && request.resource.data.selfApproved == (resource.data.createdBy == request.auth.uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'approvedByName', 'approvedAt', 'selfApproved', 'reviewerCredential', 'approvalNote', 'updatedAt', 'updatedBy'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'approvedByName', 'approvedAt', 'selfApproved', 'reviewerCredential', 'approvalNote', 'effectiveDate', 'reviewDate', 'updatedAt', 'updatedBy'])
           && request.resource.data.get('reviewerCredential', '') is string && request.resource.data.get('reviewerCredential', '').size() >= 2 && request.resource.data.get('reviewerCredential', '').size() <= 100   // v27: the approver states who they are (clinical attestation)
           && request.resource.data.get('approvalNote', '') is string && request.resource.data.get('approvalNote', '').size() <= 500
-          && resource.data.get('effectiveDate', '') is string && resource.data.get('effectiveDate', '').size() == 10
-          && (resource.data.get('reviewDate', '') == '' || (resource.data.reviewDate.size() == 10 && resource.data.reviewDate >= resource.data.effectiveDate)))
+          && request.resource.data.get('effectiveDate', '') is string && request.resource.data.get('effectiveDate', '').size() == 10   // v32: the reviewer sets the dates in the approving write
+          && (request.resource.data.get('reviewDate', '') == '' || (request.resource.data.reviewDate is string && request.resource.data.reviewDate.size() == 10 && request.resource.data.reviewDate >= request.resource.data.effectiveDate)))
         ||
         (resource.data.approvalStatus == 'approved' && request.resource.data.approvalStatus == 'superseded' && hasPerm(resource.data.businessId, 'ranges.approve')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus', 'supersededBy', 'updatedAt', 'updatedBy'])
