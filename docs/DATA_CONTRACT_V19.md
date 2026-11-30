@@ -217,3 +217,9 @@ Wording rule: notifications are "scheduled on this device", never "delivered".
 - The engine uses an approved item only when its effective date is not after the visit date; before that the state is `not_configured`, never normal.
 - Emulator test: `v32 approve with dates` (no date, bad shape, non-string, review before effective, another field changed, no permission: refused; with dates: allowed; both collections).
 - Risk: the approve branch is near the 1000-expression budget; CI is the check. If it fails, I will move the date checks into one function.
+
+## 27. Review of Dev3 zip 2 and Dev4 approve-date fix (2026-11-30)
+- Rules v32: CI green (101 of 101 tests). The CI log still prints "maximum of 1000 expressions ... for 'update' @ L1873 / L1950" on refused writes. Those are in refusal cases (the tests expecting a refusal pass either way), and the approve successes pass, but it means some refusals happen by budget and not by the intended condition. Backlog item raised to HIGH: move the range/alert update rule conditions into functions and make each refusal test check the intended cause.
+- Dev3 zip 2 accepted for integration: page uses `PCD.buildDispenseBatch`; journal `pcdj:<user>:<facility>`; refusal rows; header counter test `mc-core-counter-check`. Pending real-device test `docs/DEV3_REAL_DEVICE_TEST_SCRIPT.md`; no pharmacy go-live before it passes.
+- Dev4 approve-date fix accepted: dates on the approve form, written with the approval; approval audit written after the server accepts.
+- `sw.js` mc-v50 covers both zips. Checked together on one tree: node 370/370; the browser checks listed in the lead note all pass (in-memory stand-ins).
