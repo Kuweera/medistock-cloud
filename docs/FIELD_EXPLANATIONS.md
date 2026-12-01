@@ -84,6 +84,12 @@ Where a field is explained on the screen itself (a short grey line under the box
 | MUAC (cm) - children | Optional (at least one entry is needed) | Mid-upper arm circumference in centimetres, measured with a tape. Mostly used for young children. |
 | Triage category (your decision) | Optional (at least one entry is needed) | Your own decision about how urgent the patient is. The system does not set it for you. |
 | Triage notes | Optional (at least one entry is needed) | Anything else noticed during triage. |
+| Where was the temperature taken? | Optional | Where the thermometer was used: armpit, rectal or core, mouth, ear, forehead or another place. Fever rules depend on the place. A place that has no rule is shown without a rule, never as normal. Leave Not stated if you did not note it: the result then says the place is needed. |
+| Emergency signs present? | Optional | Choose Yes only if you see emergency signs in this patient, and No if you looked and saw none. Oxygen rules depend on it. Leave Not stated if you did not assess it: nothing is assumed. |
+| Breathing during the count | Optional | Whether the child was calm or crying while you counted breaths. It is saved with the reading for the person who reads it later. It does not change the result. |
+| Pregnancy | Optional (women only) | Shown only for a female patient. Choose only if you know. The history may record pregnancy or breastfeeding without saying which, so it is never used to decide. Leave Not stated if you do not know: rules that depend on pregnancy are then not applied. |
+| This repeats an earlier reading | Optional | Shown only when this visit already has earlier readings. Choose the first reading that you are measuring again, for example after a screening result. The new record points to it. |
+| Note about the alert (optional) | Optional | Shown when an alert on a reading needs acknowledgement. A short note, at most 300 characters, saved with the acknowledgement. |
 | Complaint | Required (*) | The main complaint, in the patient's own words or a short name. |
 | Started (type or choose) | Optional | When it started, for example today or 3 days ago. |
 | Lasted (number) | Optional | The number for how long: used with the unit in the next box. |
