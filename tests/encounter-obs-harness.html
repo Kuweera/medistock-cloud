@@ -1,0 +1,90 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Visit screen: observation interpretation harness</title></head>
+<body style="margin:0"><iframe id="f" style="border:0;width:100vw;height:100vh"></iframe>
+<script>
+/* Test harness (Developer 4): acts as the app shell (window.top.MC.api) with an IN-MEMORY Firestore stand-in so the real encounter.html runs in a browser.
+   NOT real Firebase, NOT the real security rules. Derived from tests/encounter-harness.html (Developer 2), which is left untouched.
+   Query: ?uid=owner1|nur1|view1  &age=<months of the patient>  &sex=male|female  &preg=1 (history: pregnancy or breastfeeding)  &ackrule=v33 (default) | v32 (acknowledgement needs an EXISTING triage record)  &rangeMode=error|unconfirmed
+   It mirrors, as the Lead described them: the create rule of pc_obs_acks (v33: the triage record may be created in the SAME batch; its patientId must match; ackBy must be the caller; id ack_{triageId}_{measure};
+   level moderate or critical; ruleId string; ruleVersion integer; note at most 300; needs triage.record; create-only) and the size limits of pc_triage (interp <= 20 keys, ctx <= 30 keys, repeatOf 1 to 100 characters).
+   Seed with window.__seed = [[path, doc], ...] (an init script). TEST CONTENT ONLY. */
+(function () {
+  var qs = new URLSearchParams(location.search), uid = qs.get("uid") || "owner1", ageM = Number(qs.get("age") || 24), sex = qs.get("sex") || "male", ACKRULE = qs.get("ackrule") === "v32" ? "v32" : "v33", RANGE_MODE = qs.get("rangeMode") || "";
+  var store = new Map(), listeners = [], clock = Date.now(), B = "biz1", F = "shop1", writes = [];
+  function put(c, id, d) { store.set(c + "/" + id, JSON.parse(JSON.stringify(d))); }
+  var d0 = new Date(); d0.setMonth(d0.getMonth() - ageM); var dob = d0.toISOString().slice(0, 10);
+  put("shops", F, { businessId: B, name: "Test Clinic", enabledServices: ["patient_care"], timezone: "Africa/Kampala" });
+  put("users", "owner1", { businessId: B, role: "owner", name: "Dr Owner", active: true });
+  put("users", "nur1", { businessId: B, role: "operator", shopId: F, name: "Nurse One", active: true, perms: { "patient.view": true, "triage.record": true, "consult.record": true } });
+  put("users", "view1", { businessId: B, role: "operator", shopId: F, name: "Viewer Only", active: true, perms: { "patient.view": true } });
+  put("pc_encounters", "e1", { businessId: B, facilityId: F, encId: "e1", encounterNo: "V-1", patientId: "p1", patientName: "Test Patient", patientSex: sex, patientDob: dob, patientDobPrecision: "exact", status: "open", stage: "registered", type: "outpatient", arrivalAt: Date.now() - 3600000 });
+  if (qs.get("preg")) put("pc_medical_history", "h1", { businessId: B, facilityId: F, patientId: "p1", status: "active", type: "pregnancy_breastfeeding", title: "TEST pregnancy or breastfeeding" });
+  if (window.__seed) window.__seed.forEach(function (e) { store.set(e[0], JSON.parse(JSON.stringify(e[1]))); });
+  function isRangeColl(c) { return c === "pc_reference_ranges" || c === "pc_alert_rules"; }
+  function snapOf(q) {
+    var docs = [];
+    if (!(RANGE_MODE === "unconfirmed" && isRangeColl(q.coll))) store.forEach(function (v, k) { var i = k.indexOf("/"), c = k.slice(0, i), id = k.slice(i + 1); if (c !== q.coll) return; for (var j = 0; j < q.wheres.length; j++) if (v[q.wheres[j].f] !== q.wheres[j].v) return;
+      docs.push({ id: id, data: function () { return JSON.parse(JSON.stringify(v)); }, exists: function () { return true; }, metadata: { hasPendingWrites: false } }); });
+    return { docs: docs, size: docs.length, empty: !docs.length, metadata: { fromCache: RANGE_MODE === "unconfirmed" && isRangeColl(q.coll) }, forEach: function (f) { docs.forEach(f); } };
+  }
+  function notifyAll() { listeners.forEach(function (l) { setTimeout(function () { if (RANGE_MODE === "error" && isRangeColl(l.q.coll)) return; l.next(snapOf(l.q)); }, 0); }); }
+  function stampV(d) { return JSON.parse(JSON.stringify(d, function (k, v) { return v && v.__ts ? ++clock : v; })); }
+  function write(kind, r, d) { var v = stampV(d); if (kind === "update") { if (!store.has(r.path)) throw new Error("missing " + r.path); store.set(r.path, Object.assign(store.get(r.path), v)); } else store.set(r.path, v); writes.push({ kind: kind, path: r.path }); }
+  function hasPerm(k) { var u = store.get("users/" + uid) || {}; return u.role === "owner" || (u.perms || {})[k] === true; }
+  /* returns null (allowed) or the reason a real rule would refuse the batch */
+  function precheck(ops) {
+    var inBatch = {}; ops.forEach(function (o) { if (o[0] === "set") inBatch[o[1].path] = stampV(o[2]); });
+    for (var i = 0; i < ops.length; i++) {
+      var kind = ops[i][0], r = ops[i][1], d = stampV(ops[i][2]);
+      if (kind === "set" && r.coll === "pc_obs_acks") {
+        if (!hasPerm("triage.record")) return "an acknowledgement needs triage.record";
+        if (typeof d.triageId !== "string" || typeof d.measure !== "string" || !d.measure) return "triageId and measure are required";
+        if (r.id !== "ack_" + d.triageId + "_" + d.measure) return "the id must be ack_{triageId}_{measure}";
+        var tri = store.get("pc_triage/" + d.triageId) || (ACKRULE === "v33" ? inBatch["pc_triage/" + d.triageId] : null);
+        if (!tri) return ACKRULE === "v33" ? "the triage record exists neither in the database nor in this batch" : "the triage record must already exist (rules before v33)";
+        if (tri.patientId !== d.patientId) return "patientId must match the triage record";
+        if (["moderate", "critical"].indexOf(d.level) < 0) return "level must be moderate or critical";
+        if (typeof d.ruleId !== "string" || !Number.isInteger(d.ruleVersion)) return "ruleId (string) and ruleVersion (integer) are required";
+        if (d.ackBy !== uid) return "ackBy must be the caller";
+        if (d.note !== undefined && (typeof d.note !== "string" || d.note.length > 300)) return "note must be at most 300 characters";
+        if (store.has(r.path)) return "an acknowledgement cannot be changed";
+      }
+      if (kind === "set" && r.coll === "pc_triage") {
+        if ("interp" in d && (!d.interp || typeof d.interp !== "object" || Object.keys(d.interp).length > 20)) return "interp must be a map of at most 20 keys";
+        if ("ctx" in d && (!d.ctx || typeof d.ctx !== "object" || Object.keys(d.ctx).length > 30)) return "ctx must be a map of at most 30 keys";
+        if ("repeatOf" in d && (typeof d.repeatOf !== "string" || !d.repeatOf.length || d.repeatOf.length > 100)) return "repeatOf must be 1 to 100 characters";
+      }
+    }
+    return null;
+  }
+  window.__db = { store: store, writes: writes, dump: function () { return JSON.parse(JSON.stringify(Array.from(store.entries()))); },
+    all: function (c) { var o = []; store.forEach(function (v, k) { if (k.indexOf(c + "/") === 0) o.push(Object.assign({ _id: k.slice(c.length + 1) }, JSON.parse(JSON.stringify(v)))); }); return o; },
+    get: function (c, id) { return store.has(c + "/" + id) ? JSON.parse(JSON.stringify(store.get(c + "/" + id))) : null; },
+    add: function (c, id, d) { put(c, id, d); notifyAll(); },
+    attempt: function (list) { var ops = list.map(function (x) { return [x[0], { coll: x[1], id: x[2], path: x[1] + "/" + x[2] }, x[3]]; }), why = precheck(ops); if (why) return { ok: false, code: "permission-denied", why: why }; ops.forEach(function (o) { write(o[0], o[1], o[2]); }); notifyAll(); return { ok: true }; } };
+  var api = {
+    initializeApp: function () { return {}; }, getAuth: function () { return { currentUser: { uid: uid }, signOut: function () { return Promise.resolve(); } }; },
+    onAuthStateChanged: function (a, cb) { setTimeout(function () { cb({ uid: uid }); }, 0); return function () {}; }, getFirestore: function () { return {}; },
+    doc: function (d, c, id) { if (d && d.type === "collection") { c = d.coll; id = "auto_" + Math.random().toString(36).slice(2); } return { type: "document", coll: c, id: id, path: c + "/" + id }; },
+    collection: function (d, c) { return { type: "collection", coll: c, wheres: [] }; },
+    where: function (f, op, v) { return { f: f, op: op, v: v }; }, limit: function (n) { return { limit: n }; }, orderBy: function () { return {}; },
+    query: function (c) { return { type: "query", coll: c.coll, wheres: Array.prototype.slice.call(arguments, 1).filter(function (x) { return x.f; }) }; },
+    serverTimestamp: function () { return { __ts: 1 }; },
+    getDoc: function (r) { var has = store.has(r.path), v = has ? JSON.parse(JSON.stringify(store.get(r.path))) : null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return v; } }); },
+    getDocFromCache: function (r) { return api.getDoc(r); },
+    getDocs: function (q) { return Promise.resolve(snapOf(q)); },
+    setDoc: function (r, d) { write("set", r, d); notifyAll(); return Promise.resolve(); },
+    updateDoc: function (r, d) { write("update", r, d); notifyAll(); return Promise.resolve(); },
+    onSnapshot: function (q) { var fns = Array.prototype.slice.call(arguments, 1).filter(function (x) { return typeof x === "function"; }), fn = fns[0], err = fns[1]; var l = { q: q, next: fn }; listeners.push(l);
+      setTimeout(function () { if (RANGE_MODE === "error" && isRangeColl(q.coll)) { if (err) err({ code: "permission-denied" }); return; } fn(snapOf(q)); }, 0); return function () { listeners = listeners.filter(function (x) { return x !== l; }); }; },
+    writeBatch: function () { var ops = [], w = {}; w.set = function (r, d) { ops.push(["set", r, d]); return w; }; w.update = function (r, d) { ops.push(["update", r, d]); return w; };
+      w.commit = function () {
+        if (window.__refuseWrites) return Promise.reject({ code: "permission-denied" });
+        var why = precheck(ops); if (why) { window.__lastRuleError = why; return Promise.reject({ code: "permission-denied", message: why }); }   // the whole batch is refused, nothing is applied
+        ops.forEach(function (o) { write(o[0], o[1], o[2]); }); notifyAll(); return Promise.resolve(); }; return w; }
+  };
+  window.MC = { api: function () { return api; }, go: function () {}, home: function () {} };
+  window.mcGo = function (u) { window.__went = u; };
+  window.mcShareText = function (t) { window.__shared = t; return Promise.resolve(); };
+  document.getElementById("f").src = "/encounter.html?id=e1";
+})();
+</script></body></html>
