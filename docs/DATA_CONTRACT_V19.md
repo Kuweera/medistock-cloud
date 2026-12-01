@@ -223,3 +223,8 @@ Wording rule: notifications are "scheduled on this device", never "delivered".
 - Dev3 zip 2 accepted for integration: page uses `PCD.buildDispenseBatch`; journal `pcdj:<user>:<facility>`; refusal rows; header counter test `mc-core-counter-check`. Pending real-device test `docs/DEV3_REAL_DEVICE_TEST_SCRIPT.md`; no pharmacy go-live before it passes.
 - Dev4 approve-date fix accepted: dates on the approve form, written with the approval; approval audit written after the server accepts.
 - `sw.js` mc-v50 covers both zips. Checked together on one tree: node 370/370; the browser checks listed in the lead note all pass (in-memory stand-ins).
+
+## 28. Visit-screen integration, decisions (2026-12-01)
+- Rules v33: `pc_obs_acks` create uses `existsAfter`/`getAfter` on the triage record, so the triage document and its acknowledgement commit together. Emulator test `v33 observations`.
+- `pc_triage` additive fields (already allowed by v26): `interp` (map, at most 7 measurement keys, written once), `ctx` (map: method, flags.emergency_signs, pregnancy, breathingState), `repeatOf` (string, first reading of the visit that this repeats). No glucose interpretation.
+- The older facility warning ranges (`pc_obs_rules`) stay unchanged; the new interpretation is a separate line with source and version. Open question for the owner: hide the old line where an interpretation exists.
