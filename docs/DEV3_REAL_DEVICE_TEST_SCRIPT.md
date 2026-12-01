@@ -1,4 +1,4 @@
-# Real-device test: pharmacy dispensing, offline and refused (Developer 3, zip 2, script v2)
+# Real-device test: pharmacy dispensing, offline and refused (Developer 3, zip 2, script v3)
 
 **Why:** my automated tests use a stand-in for the Firebase SDK. Two things can only be proven on real devices: the "not synced yet" mark in History, and the journal after the app is closed.
 
@@ -25,13 +25,13 @@ After you tap Confirm, the receipt appears at once with its number **"Receipt: D
 | # | Do this | Expected | Pass? |
 |---|---|---|---|
 | 1 | Open Pharmacy, open **P1**. Turn on airplane mode (Wi-Fi and mobile data off). | The screen still works. | |
-| 2 | Dispense **3** tablets of P1: tick the boxes above (steps 1, 2 and 4), enter 3, choose **Paid in full**, tap Confirm. | The receipt appears **at once**. It shows "Receipt: D-xxxxxxxx" and a small orange **"not synced yet"**. | |
+| 2 | Dispense **3** tablets of P1: tick the boxes above (steps 1, 2 and 4), enter 3, choose **Paid in full**, tap Confirm. **Screenshot.** | The receipt appears **at once**. It shows "Receipt: D-xxxxxxxx" and a small orange **"not synced yet"**. | |
 | 3 | On the receipt tap **Share** (or **Download text**) and open the text. | The text contains **"NOT YET CONFIRMED by the server"** at the top and at the bottom. | |
-| 4 | Look at the header. | It says **"Changes waiting to sync (N)"**. N counts documents (about 7 to 8 for one paid dispensing), not dispensings. | |
-| 5 | Open the **History** tab. | The new row shows **"not synced yet"**, not "Confirmed". | |
-| 6 | Go back to the queue, open P1. | It shows "not synced yet: 3 dispensed on this device..." and 3 outstanding, not 6. | |
-| 7 | **Close the app completely** (swipe it away). Still in airplane mode, reopen it. | You are still signed in. The header still says waiting. | |
-| 8 | Open **History**, tap the row. | The row still has the mark. The receipt is there and still says "NOT YET CONFIRMED by the server". | |
+| 4 | Look at the header. **Screenshot.** | It says **"Changes waiting to sync (N)"**. N counts documents, not dispensings: **about 4 for a fully paid dispensing** (the batch, the medicine, the receipt, the sale); about 7 to 8 if part or all of it is on credit. | |
+| 5 | Open the **History** tab. **Screenshot.** | The new row shows **"not synced yet"**, not "Confirmed". | |
+| 6 | Go back to the queue and look at **P1** in the list, then open it. **Screenshot of both.** | The list card shows "not synced yet: 3 ... dispensed on this device". The open card shows **3 outstanding, not 6**, and the same notice. | |
+| 7 | **Close the app completely** (swipe it away). **Still in airplane mode**, reopen it. | You are still signed in. The header still says "Changes waiting to sync". | |
+| 8 | Still offline after reopening: open **History**, tap the row. **Screenshot.** | The row **still has "not synced yet"**. The **receipt is still there** (same "D-" number as before) and still says "NOT YET CONFIRMED by the server". P1 still shows 3 outstanding. | |
 | 9 | Turn airplane mode **off**. Wait up to 1 minute. | The header counter **disappears**. | |
 | 10 | History again. | The row now says **"Confirmed"**. The receipt no longer has the warning line. | |
 | 11 | Check Inventory and Sales. | TESTMED stock is **S minus 3, once** (17). Exactly one receipt "D-" plus 8 characters for this dispensing. | |
@@ -43,14 +43,15 @@ After you tap Confirm, the receipt appears at once with its number **"Receipt: D
 | 2 | On **A** turn on airplane mode. Dispense **6** of P2: tick the boxes (steps 1, 2 and 4), enter 6, choose **Paid in full**, tap Confirm. | A shows the receipt with "not synced yet". | |
 | 3 | On **B** (online) dispense **6** of P2 the same way: tick the boxes (steps 1, 2 and 4), enter 6, choose **Paid in full**, tap Confirm. | B shows "Dispensed and confirmed". | |
 | 4 | On **A** turn airplane mode **off**. Wait up to 1 minute. | A shows a red banner **"1 dispensing not accepted by the server"**. | |
-| 5 | On A open **History**. | The row says **"not accepted by the server"** with a reason such as "already dispensed on another device", and the sentence that **the medicine may already have been handed over and the pharmacist must decide**. | |
+| 5 | On A open **History**. **Screenshot.** | The row says **"not accepted by the server"** and the reason: **"Another device dispensed this prescription first, so this screen was out of date. The server already shows 6 dispensed."** (it can take a few seconds to appear), and the sentence that **the medicine may already have been handed over and the pharmacist must decide**. It must **not** show a word like "permission-denied". If it shows "The server refused it. Another device may have dispensed this prescription first, or ..." instead, report it: the screen could not read the server. | |
 | 6 | Check Inventory. | TESTMED stock is S minus 3 (Part 1) minus 6 (only B's dispensing) = **11**. **Not** 5. | |
-| 7 | On A **close the app completely** and reopen it (online). | The banner and the row are **still there**. | |
+| 7 | On A **close the app completely** and reopen it **online**. **Screenshot.** | The red banner and the "not accepted by the server" row are **still there**, with the same reason. | |
 | 8 | Press **Seen**. | The row and the banner disappear. | |
 | 9 | Reload or close and reopen the app. | They stay gone. | |
 
 ## Please report
 For every row: pass or fail. For any fail: what you saw (screenshot), the time, the device and browser, and whether the app was online or offline. If the Confirm button was grey, copy the yellow "Cannot confirm yet" text.
+If a line starting **"Items saved by an older version of this page"** appears (green, grey or red), or a box with that title, write down the box: patient, medicine, quantity and the "Saved ..." time of each item. It means something was saved by an OLDER version of the app on this phone; this version never puts anything in that list.
 Also note anything strange: the counter stuck above 0 after reconnecting, a row shown twice, a "not accepted" row for a dispensing that really went through, or stock that moved twice.
 
 **Cleanup:** the test dispensings stay in the records. Use the TEST facility only.
