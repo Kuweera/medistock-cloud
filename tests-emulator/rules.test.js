@@ -1213,3 +1213,14 @@ test("v33 observations: triage record and its acknowledgement in one batch; an a
   const b3 = writeBatch(f); b3.set(doc(f, "pc_triage", "t6"), triD()); b3.set(doc(f, "pc_obs_acks", "ack_t6_spo2"), ackD({ triageId: "t6", ackBy: "labMgr" }));
   await assertFails(b3.commit());                                                                                     // someone else's acknowledgement
 });
+
+// v33b: the REAL shape of Developer 4's visit-screen write (triage with interp, ctx, repeatOf, plus two acknowledgements in one batch) must stay inside the 1000-expression budget
+test("v33b observations: realistic triage batch (interp 7 keys, ctx, repeatOf, two acknowledgements) is accepted", async () => {
+  await seedV19();
+  const f = db("triager");
+  const interp = {}; ["temperatureC", "bpSys", "bpDia", "pulse", "respRate", "spo2", "muacCm"].forEach(k => { interp[k] = { key: k, value: 1, unit: "u", state: "in_range", tone: "ok", text: "Within the recorded range", referenceLine: "1 to 2 u", rangeId: "rr_x_v1", rangeVersion: 1, alerts: [{ ruleId: "ar_a1_v1", version: 1, level: "critical", ruleType: "alert", group: "g", message: "m", threshold: "t", requiresAck: true }], needs: [], ageMonths: 30, ageBasis: "dob", sex: "male", setting: "opd", method: "axillary", resolvedAt: "2026-12-01T00:00:00Z", requiresAck: true }; });
+  const b = writeBatch(f);
+  b.set(doc(f, "pc_triage", "t20"), Object.assign(stamp("triager"), { encounterId: "e1", patientId: "p1", recordedBy: "triager", status: "active", temperatureC: 38.5, pulse: 120, spo2: 90, interp, ctx: { method: "axillary", flags: { emergency_signs: false }, pregnancy: "not_pregnant", breathingState: "calm" }, repeatOf: "t1" }));
+  ["spo2", "pulse"].forEach(m => b.set(doc(f, "pc_obs_acks", "ack_t20_" + m), Object.assign(stamp("triager"), { encounterId: "e1", patientId: "p1", recordedBy: "triager", status: "active", triageId: "t20", measure: m, level: "critical", ruleId: "ar_a1_v1", ruleVersion: 1, ackBy: "triager", note: "seen" })));
+  await assertSucceeds(b.commit());
+});
