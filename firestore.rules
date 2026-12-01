@@ -1,6 +1,7 @@
 rules_version = '2';
 
 // MediStock Cloud — multi-shop roles & security (v19 verified in CI run #68; v20 journey field proposed)
+// v33 (Lead, PROPOSED): an observation acknowledgement may be created in the same batch as its triage record (existsAfter/getAfter). Needed by Developer 4's visit screen.
 // v32 (Lead, PROPOSED): approving a range or alert rule may set effectiveDate and reviewDate in the same write; the dates are checked on the NEW document (an imported draft has none). Developer 4 found the gap on the owner's phone.
 // v31 (Lead): FIX found on the owner's phone: the import screen asks the server whether each id exists, and for a MISSING id the old read rule on pc_reference_ranges and pc_alert_rules was refused (resource.data on a missing document), so every item read 'already used by another facility' and nothing could be imported. Reads of a missing id are now allowed (isSignedIn and resource == null); existing documents are unchanged.
 // v30 (Lead, PROPOSED): treatment reminders (Developer 4 request R3): pc_reminder_settings (one per facility, settings.manage) and pc_reminder_acks (create-only, 'I have seen this'; records no dose). No existing collection changes.
@@ -1990,8 +1991,8 @@ service cloud.firestore {
       allow create: if childCreateOk(request.resource.data, 'triage.record')
         && request.resource.data.triageId is string && request.resource.data.measure is string && request.resource.data.measure.size() > 0
         && ackId == 'ack_' + request.resource.data.triageId + '_' + request.resource.data.measure
-        && exists(/databases/$(database)/documents/pc_triage/$(request.resource.data.triageId))
-        && get(/databases/$(database)/documents/pc_triage/$(request.resource.data.triageId)).data.patientId == request.resource.data.patientId
+        && existsAfter(/databases/$(database)/documents/pc_triage/$(request.resource.data.triageId))   // v33: the triage record may be created in the SAME batch
+        && getAfter(/databases/$(database)/documents/pc_triage/$(request.resource.data.triageId)).data.patientId == request.resource.data.patientId
         && request.resource.data.level in ['moderate', 'critical']
         && request.resource.data.ruleId is string && request.resource.data.ruleVersion is int
         && request.resource.data.ackBy == request.auth.uid
