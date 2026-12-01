@@ -794,6 +794,33 @@
     renderAct();
   }
 
+  // Why is "Confirm dispensing" grey? Everything that can keep it grey is named here, in the order of the steps on the screen. Shown above the button; nothing is shown when ready.
+  function confirmBlockers(c) {
+    const b = [], st = c.st, pl = c.pl, q = c.q, u = c.u, dr = D.drug;
+    if (!D.patientOk) b.push('Tick "This is the right patient" in step 1.');
+    if (!dr) b.push(c.linked ? "This medicine is not in your stock list any more, so it cannot be dispensed." : "Choose the stock item in step 2.");
+    else {
+      if (c.drugChanged && !c.subOk) b.push("Write the reason and who agreed to the substitution in step 2.");
+      if (!D.medOk) b.push("Tick the box in step 2: the medicine, form and strength match the prescription.");
+    }
+    if (!st.known && !(num(D.qtyOver) > 0)) b.push("Enter the total quantity to supply in step 3.");
+    else if (st.outstanding <= 0) b.push("Nothing is outstanding on this prescription.");
+    if (!D.batchesLoaded) b.push("Stock is still being checked. Wait a moment.");
+    else {
+      if (st.unbatched && !D.allowUnbatched) b.push("Tick the box in step 4: I have checked the pack and it is not expired (dispense without a batch record).");
+      if (st.usable <= 0) b.push("There is no stock of this medicine on this device.");
+    }
+    if (!(q > 0)) b.push("Enter the quantity to dispense now in step 4.");
+    else if (st.outstanding > 0 && q > st.outstanding + 1e-9) b.push("The quantity is more than the outstanding " + st.outstanding + " " + u + "(s).");
+    else if (st.usable > 0 && q > st.usable + 1e-9) b.push("Not enough stock on this device: only " + st.usable + " " + u + "(s) can be dispensed now.");
+    if (pl.error) b.push(pl.error);
+    const m = money();
+    if (D.price === "") b.push("Enter the price in step 5 (0 if there is no charge).");
+    else if (!(num(D.price) >= 0)) b.push("The price in step 5 is not valid.");
+    else if (m.total > 0 && D.payMode !== "full" && D.payMode !== "part" && D.payMode !== "credit") b.push('Choose how it is paid in step 5: "Paid in full", "Part paid" or "Not paid — credit".');
+    else if (m.total > 0 && D.payMode === "part" && !(num(D.paid) > 0 && num(D.paid) < m.total)) b.push("Enter the amount paid now in step 5: more than 0 and less than the total " + fmtMoney(m.total) + ".");
+    return b;
+  }
   function renderAct() {
     const card = $("actCard"); if (!D) { card.classList.add("hidden"); return; }
     card.classList.remove("hidden");
@@ -901,7 +928,10 @@
       const unbOk = !st.unbatched || D.allowUnbatched;
       const subOk = !drugChanged || (D.sub.on && D.sub.reason.trim().length >= 3 && D.sub.by.trim().length >= 2);
       const ready = money().valid && subOk && D.batchesLoaded && D.patientOk && D.medOk && q > 0 && q <= st.outstanding + 1e-9 && st.outstanding > 0 && pl.short <= 0 && !pl.error && pl.allocations.length > 0 && unbOk && st.usable >= q && !D.busy;
-      h += '<div class="step"><h3><i>6</i>Confirm dispensing</h3><div class="pt-meta">' + (D.busy ? "Saving…" : "A dispensing record is created and stock is reduced together, in one step. Records cannot be edited afterwards.") + "</div>" +
+      // every reason the button can be grey is named above it (the list is checked against `ready` by tests: grey <=> a reason is shown)
+      const why = confirmBlockers({ st: st, pl: pl, q: q, u: u, linked: linked, drugChanged: drugChanged, subOk: subOk });
+      const whyNot = !ready && !D.busy ? '<div class="warn-box" id="whyNot"><b>Cannot confirm yet.</b> ' + esc(why.length ? why.join(" ") : "Something above is not complete. Check each step.") + "</div>" : "";
+      h += '<div class="step"><h3><i>6</i>Confirm dispensing</h3><div class="pt-meta">' + (D.busy ? "Saving…" : "A dispensing record is created and stock is reduced together, in one step. Records cannot be edited afterwards.") + "</div>" + whyNot +
         '<button type="button" class="btn-primary" data-act="confirm"' + (ready ? "" : " disabled") + ">" + (D.busy ? "Saving…" : "Confirm dispensing of " + esc(q || 0) + " " + esc(u) + "(s)") + "</button>";
       if (navigator.onLine === false) h += '<div class="warn-box">No internet. If you confirm, this is saved on this device and sent when the connection returns. Stock and money are updated on this device at once, and the receipt says <b>not synced yet</b> until the server has confirmed it.</div>';
       h += "</div>";
@@ -1021,7 +1051,7 @@
     const line = { requestId: rid, orderId: D.id, drugId: D.drugId, drugName: dr.name, patientName: i.patientName, qty: params.qty, unit: dr.baseUnit || "unit", at: Date.now(), rxBefore: st.dispensed, allocations: (out.lines || []).map(l => ({ batchId: l.batchId || null, qty: l.qty })), rec: rec };
     if (!journal.add(line)) { D.busy = false; D.msg = "This device could not save its safety record (storage is full or blocked), so nothing was dispensed. Free some space and try again."; D.msgClass = "err"; renderAct(); return; }
     watchLine(rid);
-    const sent = built.commit();                     // not awaited: offline it only settles when the server answers
+    let sent; try { sent = built.commit(); } catch (err) { sent = Promise.reject(err); }   // not awaited: offline it only settles when the server answers; a throw is a refusal, never a stuck "Saving…"
     D.result = { requestId: rid, rec: rec, duplicate: false }; D.busy = false; D.requestId = PCD.newRequestId(); renderAct(); renderList(); renderSync();
     sent.then(() => {}, err => markRefused(rid, err));
   }
