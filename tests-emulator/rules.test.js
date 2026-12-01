@@ -1198,3 +1198,18 @@ test("v32 approve with dates: imported draft with no dates, ranges and alert rul
   await assertSucceeds(aa("ar_n1_v1", { effectiveDate: "2026-12-01" }));
   await assertSucceeds(aa("ar_n2_v1", { effectiveDate: "2026-12-01", reviewDate: "2027-12-01" }));
 });
+
+// v33: the acknowledgement may be committed in the SAME batch as its triage record
+test("v33 observations: triage record and its acknowledgement in one batch; an acknowledgement for no triage record or another patient is refused", async () => {
+  await seedV19();
+  const f = db("triager");
+  const triD = extra => Object.assign(stamp("triager"), { encounterId: "e1", patientId: "p1", recordedBy: "triager", status: "active", spo2: 90 }, extra || {});
+  const ackD = extra => Object.assign(stamp("triager"), { encounterId: "e1", patientId: "p1", recordedBy: "triager", status: "active", triageId: "t9", measure: "spo2", level: "critical", ruleId: "ar_a1_v1", ruleVersion: 1, ackBy: "triager", note: "seen" }, extra || {});
+  const b1 = writeBatch(f); b1.set(doc(f, "pc_triage", "t9"), triD()); b1.set(doc(f, "pc_obs_acks", "ack_t9_spo2"), ackD());
+  await assertSucceeds(b1.commit());
+  await assertFails(setDoc(doc(f, "pc_obs_acks", "ack_t8_spo2"), ackD({ triageId: "t8" })));                         // no triage record at all
+  const b2 = writeBatch(f); b2.set(doc(f, "pc_triage", "t7"), triD()); b2.set(doc(f, "pc_obs_acks", "ack_t7_spo2"), ackD({ triageId: "t7", patientId: "p2" }));
+  await assertFails(b2.commit());                                                                                     // another patient
+  const b3 = writeBatch(f); b3.set(doc(f, "pc_triage", "t6"), triD()); b3.set(doc(f, "pc_obs_acks", "ack_t6_spo2"), ackD({ triageId: "t6", ackBy: "labMgr" }));
+  await assertFails(b3.commit());                                                                                     // someone else's acknowledgement
+});
