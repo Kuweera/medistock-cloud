@@ -45,6 +45,7 @@ const users = {
   closer: { role: "operator", businessId: B, shopId: A, active: true, perms: { "patient.view": true, "encounter.close": true } },
   labMgrB: { role: "operator", businessId: B, shopId: S, active: true, perms: { "patient.view": true, "ranges.manage": true } },
   closerB: { role: "operator", businessId: B, shopId: S, active: true, perms: { "patient.view": true, "encounter.close": true } },
+  triageOnly: { role: "operator", businessId: B, shopId: A, active: true, perms: { "triage.record": true } },
   rules0: { role: "operator", businessId: B, shopId: A, active: true, perms: { "treatment.prescribe": true } }
 };
 // one Firestore object per user for the whole run: building a new one on every call made the SDK refuse to mix documents ("different Firestore instance")
@@ -1223,4 +1224,14 @@ test("v33b observations: realistic triage batch (interp 7 keys, ctx, repeatOf, t
   b.set(doc(f, "pc_triage", "t20"), Object.assign(stamp("triager"), { encounterId: "e1", patientId: "p1", recordedBy: "triager", status: "active", temperatureC: 38.5, pulse: 120, spo2: 90, interp, ctx: { method: "axillary", flags: { emergency_signs: false }, pregnancy: "not_pregnant", breathingState: "calm" }, repeatOf: "t1" }));
   ["spo2", "pulse"].forEach(m => b.set(doc(f, "pc_obs_acks", "ack_t20_" + m), Object.assign(stamp("triager"), { encounterId: "e1", patientId: "p1", recordedBy: "triager", status: "active", triageId: "t20", measure: m, level: "critical", ruleId: "ar_a1_v1", ruleVersion: 1, ackBy: "triager", note: "seen" })));
   await assertSucceeds(b.commit());
+});
+
+// v33c: who can read the ranges and rules the visit screen loads (Developer 4 asked)
+test("v33c ranges and rules are read by facility members with patient.view only; a triage-only user is refused", async () => {
+  await seedRR("rr_v1_v1", { rangeKey: "v1", approvalStatus: "approved", approvedBy: "labLead", selfApproved: false });
+  await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), "pc_alert_rules", "ar_v1_v1"), Object.assign(ar26("labMgr"), { createdAt: new Date() })); });
+  await assertSucceeds(getDoc(doc(db("triager"), "pc_reference_ranges", "rr_v1_v1")));
+  await assertSucceeds(getDoc(doc(db("triager"), "pc_alert_rules", "ar_v1_v1")));
+  await assertFails(getDoc(doc(db("triageOnly"), "pc_reference_ranges", "rr_v1_v1")));
+  await assertFails(getDoc(doc(db("triageOnly"), "pc_alert_rules", "ar_v1_v1")));
 });
