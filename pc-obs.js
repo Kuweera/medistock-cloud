@@ -130,7 +130,7 @@
   }
 
   // ---------------------------------------------------------------- 3. interpret one measurement
-  function ruleView(r, v, unit) { return { ruleId: alertId(r), ruleKey: r.ruleKey, version: r.version, level: levelOf(r), ruleType: r.ruleType, group: str(r.group), message: str(r.message), urgencyText: str(r.urgencyText), threshold: opText(r, unit), requiresAck: levelOf(r) === "critical" || r.requiresAck === true, source: sourceView(r) }; }
+  function ruleView(r, v, unit) { return { ruleId: alertId(r), ruleKey: r.ruleKey, version: r.version, level: levelOf(r), ruleType: r.ruleType, group: str(r.group), message: str(r.message), urgencyText: str(r.urgencyText), threshold: opText(r, unit), requiresAck: levelOf(r) === "critical" || r.requiresAck === true, source: sourceView(r), sourceShort: PCR.shortSource(r) }; }
   function sourceView(r) {
     return { organisation: str(r.sourceOrg), title: str(r.sourceTitle || r.guidelineTitle), version: str(r.sourceVersion), page: str(r.sourcePage), url: str(r.sourceUrl), notes: str(r.notes || r.evidenceNotes), source: str(r.source), approvalStatus: str(r.approvalStatus),
       effectiveDate: str(r.effectiveDate), reviewDate: str(r.reviewDate), approvedByName: str(r.approvedByName), ruleType: str(r.ruleType) || "normal", selfApproved: !!r.selfApproved };
@@ -215,8 +215,8 @@
   function snapshotOf(out, inp, rr) {
     var cx = PCR.contextOf({ patient: inp && inp.patient, pregnancy: inp && inp.ctx && inp.ctx.pregnancy, lactation: inp && inp.ctx && inp.ctx.lactation, date: inp && inp.date }), c = (inp && inp.ctx) || {};
     return { key: out.key, value: out.value === undefined ? null : out.value, unit: out.unit || "", state: out.state, tone: out.tone, text: out.statusLine, referenceLine: out.referenceLine || "",
-      rangeId: rr && rr.rangeId ? rr.rangeId : null, rangeVersion: rr && rr.rangeVersion != null ? rr.rangeVersion : null,
-      alerts: out.alerts.map(function (a) { return { ruleId: a.ruleId, version: a.version, level: a.level, ruleType: a.ruleType, group: a.group, message: a.message, threshold: a.threshold, requiresAck: a.requiresAck }; }),
+      rangeId: rr && rr.rangeId ? rr.rangeId : null, rangeVersion: rr && rr.rangeVersion != null ? rr.rangeVersion : null, rangeSource: rr && rr.sourceShort ? rr.sourceShort : "",
+      alerts: out.alerts.map(function (a) { return { ruleId: a.ruleId, version: a.version, level: a.level, ruleType: a.ruleType, group: a.group, message: a.message, threshold: a.threshold, requiresAck: a.requiresAck, source: a.sourceShort || "" }; }),
       needs: out.needs.slice(), ageMonths: cx.age.months, ageBasis: cx.age.basis, sex: cx.ctx.sex, pregnancy: cx.ctx.pregnancy, lactation: cx.ctx.lactation, setting: str(c.setting), method: str(c.method),
       resolvedAt: cx.ctx.date, requiresAck: !!out.requiresAck };
   }

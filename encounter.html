@@ -141,6 +141,12 @@
   .pt-meta{font-size:12.5px; color:var(--muted); margin-top:2px; line-height:1.5;}
   .chip{display:inline-block; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px; margin-left:4px; vertical-align:middle; background:var(--border); color:var(--muted);}
   .chip.ok{color:var(--accent2);} .chip.warn{color:var(--warn);} .chip.bad{color:var(--danger);}
+  /* reference ranges and alert rules (Developer 4): the interpretation lines, the context questions and the acknowledgement box */
+  .obs{border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin:8px 0; font-size:14px; overflow-wrap:anywhere;}
+  .obs .ol{margin:6px 0;} .obs .src{font-size:12.5px; color:var(--muted); margin-top:2px;}
+  .tone-ok{color:var(--accent2);} .tone-amber{color:var(--warn);} .tone-red{color:var(--danger); font-weight:700;} .tone-grey{color:var(--muted);} .tone-info{color:var(--accent);} .tone-invalid{color:var(--danger);}
+  .obs-ack{border:2px solid var(--danger); border-radius:10px; padding:10px; margin:8px 0; font-size:14px; overflow-wrap:anywhere;}
+  .obs-ctx{border-top:1px dashed var(--border); margin-top:10px; padding-top:6px;}
   .cand{border:1px solid var(--border); border-radius:10px; padding:10px; margin:8px 0;}
   .cand.strong{border-color:var(--danger);}
   .cand-head{font-size:14px; font-weight:700; color:var(--danger); margin-top:14px;}
@@ -296,6 +302,21 @@
       <div class="row"><div><label>Breathing rate (/min)</label><input type="number" inputmode="numeric" id="tResp"></div><div><label>Oxygen saturation (%)</label><input type="number" inputmode="numeric" id="tSpo2"></div></div>
       <div class="row"><div><label>Weight (kg)</label><input type="number" inputmode="decimal" step="0.1" id="tWeight"></div><div><label>Height (cm)</label><input type="number" inputmode="decimal" step="0.1" id="tHeight"></div></div>
       <div class="pt-meta" id="tBmi"></div>
+      <div class="obs-ctx" id="tCtxBox">
+        <div class="hint2" style="margin-top:0;" id="req-tctx"><b>About these readings</b> (optional: answer only what you know)</div>
+        <div class="row"><div><label for="tSite">Where was the temperature taken?</label><select id="tSite"></select></div><div><label for="tEmerg">Emergency signs present?</label><select id="tEmerg"><option value="">Not stated</option><option value="yes">Yes</option><option value="no">No</option></select></div></div>
+        <div class="hint2" id="fhelp-tSite">Fever rules depend on the place. A reading from a place that has no rule is shown without a rule, never as normal.</div>
+        <div class="hint2" id="fhelp-tEmerg">Choose Yes only if you see emergency signs in this patient. Oxygen rules depend on it. Leave Not stated if you did not assess it.</div>
+        <div class="row"><div><label for="tBreath">Breathing during the count</label><select id="tBreath"></select></div><div id="tPregWrap" class="hidden"><label for="tPreg">Pregnancy</label><select id="tPreg"></select></div></div>
+        <div class="hint2" id="fhelp-tBreath">Was the child calm or crying while you counted breaths? It is saved with the reading and does not change the result.</div>
+        <div class="hint2" id="tPregHist"></div>
+        <div id="tRepWrap" class="hidden"><label for="tRepeat">This repeats an earlier reading</label><select id="tRepeat"></select><div class="hint2" id="fhelp-tRepeat">Use this when you measure again, for example after a screening result. The new record points to the first reading.</div></div>
+      </div>
+      <div id="tObs" role="status" aria-live="polite"></div>
+      <div id="tAckBox" class="obs-ack hidden"><b>An alert on this reading needs acknowledgement</b><div id="tAckText" style="margin-top:4px;"></div>
+        <label style="display:flex; gap:8px; align-items:flex-start; margin-top:8px;"><input type="checkbox" id="tAck" style="width:auto; margin-top:3px;"><span>I have seen this alert</span></label>
+        <label for="tAckNote">Note about the alert (optional)</label><input type="text" id="tAckNote" maxlength="300" autocomplete="off">
+        <div class="hint2" id="fhelp-tAck">You can save without ticking. The record then stays marked "Needs acknowledgement" until someone acknowledges it.</div></div>
             <label>Pain score (0-10)</label><select id="tPain"><option value="">Not asked</option></select><div class="hint2" id="fhelp-tPain">0 means no pain. 10 means the worst pain imaginable.</div>
       <details class="more" id="tMore"><summary>More measurements: blood glucose, consciousness, arm circumference</summary>
 <label>Blood glucose</label>
@@ -542,6 +563,7 @@
 <script src="pc-dispense.js"></script>
 <script src="pc-ranges.js"></script>
 <script src="pc-obs.js"></script>
+<script src="pc-triage-obs.js"></script>
 <script type="module">
   const { initializeApp, getAuth, onAuthStateChanged, getFirestore, doc, getDoc: _getDoc, setDoc, updateDoc, collection, onSnapshot, serverTimestamp, query, where, limit, writeBatch, getDocFromCache } = window.top.MC.api(window);
 
@@ -728,6 +750,65 @@
     const b = bmiOf(w, h, yrs);
     $("tBmi").textContent = b != null ? "BMI " + b + " (worked out from weight and height)" : (w > 0 && h > 0 && yrs != null && yrs < 2 ? "BMI is not worked out for children under 2 years." : "");
   }
+  // ---------- reference ranges, alert rules, context and acknowledgements (Developer 4) ----------
+  /* The decision is made by PCO.interpret (pc-obs.js) from the facility's APPROVED ranges and rules. This page only asks the questions, shows the answer and stores it with the record.
+     Nothing here blocks a save: a nurse can always record a measurement. An interpretation is shown and stored only when the ranges were really read on this device. */
+  let rngDocs = [], altDocs = [], obsAcks = [], rngSt = { ranges: "loading", alerts: "loading" }, repKey = "";
+  const OBS_ID = { temperatureC: "tTemp", bpSys: "tSys", bpDia: "tDia", pulse: "tPulse", respRate: "tResp", spo2: "tSpo2", muacCm: "tMuac" };
+  function needText(n) { const t = String(n).toLowerCase(); return /method/.test(t) ? "where the temperature was taken" : /emergency/.test(t) ? "whether emergency signs are present" : /pregnan/.test(t) ? "whether the patient is pregnant" : /lactat|breastfe/.test(t) ? "whether the patient is breastfeeding" : String(n); }
+  function ctxForm() { return { method: $("tSite").value, emergency: $("tEmerg").value, pregnancy: $("tPreg").value, breathing: $("tBreath").value }; }
+  function valuesNow() {
+    const o = {}; Object.keys(OBS_ID).forEach(k => { const el = $(OBS_ID[k]); if (el.validity && el.validity.badInput) return; const v = num(OBS_ID[k]); if (v != null && isFinite(v) && !limitProblem(k, v, "mmol/L")) o[k] = v; });
+    return o;
+  }
+  function interpNow() {
+    const vals = valuesNow(), any = Object.keys(vals).length > 0, st = PCTO.loadState(rngSt);
+    if (!any || !st.ok) return { st: st, any: any, a: null };
+    return { st: st, any: any, a: PCTO.interpretAll({ values: vals, patient: PCTO.patientOf(enc), ctx: PCTO.engineCtx(PCTO.ctxOf(ctxForm()), enc), ranges: rngDocs, alerts: altDocs, date: isoDate(new Date()) }) };
+  }
+  /* one measurement: the value, then EITHER the alert messages (each with its source and version) OR the plain status line; then the reference line (it already names its source and version) */
+  function obsLineHtml(r) {
+    const al = r.alerts || [];
+    return '<div class="ol"><b>' + esc(r.valueText) + ":</b>" + (al.length ? "" : ' <span class="tone-' + esc(r.tone) + '">' + esc(r.statusLine) + "</span>") +
+      al.map(a => '<div class="tone-' + esc(r.tone) + '"><b>' + esc(a.message) + '</b><div class="src">Source: ' + esc(a.sourceShort || "not stated") + (a.version != null ? " (version " + esc(a.version) + ")" : "") + (a.threshold ? " · Rule: " + esc(a.threshold) : "") + "</div></div>").join("") +
+      (r.referenceLine ? '<div class="src">' + esc(r.referenceLine) + "</div>" : "") +
+      (r.needs && r.needs.length ? '<div class="src">To interpret this, tell us: ' + r.needs.map(n => esc(needText(n))).join("; ") + ".</div>" : "") + "</div>";
+  }
+  function renderObs() {
+    if (!window.PCTO || !window.PCO) return;
+    const box = $("tObs"), ackb = $("tAckBox"), r = interpNow();
+    if (!r.any) { box.innerHTML = ""; ackb.classList.add("hidden"); return; }
+    if (!r.st.ok) { box.innerHTML = '<div class="obs"><div class="src">' + esc(r.st.message) + "</div></div>"; ackb.classList.add("hidden"); return; }
+    box.innerHTML = '<div class="obs"><div class="src"><b>Reference and alert interpretation</b> (this is what will be saved with the record)</div>' + PCTO.MEASURES.filter(k => r.a.results[k]).map(k => obsLineHtml(r.a.results[k])).join("") + "</div>";
+    ackb.classList.toggle("hidden", !r.a.needsAck);
+    if (r.a.needsAck) $("tAckText").innerHTML = r.a.ackItems.map(it => "<b>" + esc(PCR.VITALS[it.measure].label) + ":</b> " + esc(it.message)).join("<br>");
+  }
+  function fillSelect(id, first, list) { $(id).innerHTML = '<option value="">' + esc(first) + "</option>" + list.map(x => '<option value="' + esc(x[0]) + '">' + esc(x[1]) + "</option>").join(""); }
+  function syncObsForm() {
+    if (!window.PCTO || !enc) return;
+    const fem = enc.patientSex === "female"; $("tPregWrap").classList.toggle("hidden", !fem);
+    $("tPregHist").textContent = fem && gHist.some(h => h.status === "active" && h.type === "pregnancy_breastfeeding") ? "The history records pregnancy or breastfeeding, which does not say which. Choose only if you know." : "";
+    const firsts = triage.filter(t => t.status === "active" && !t.repeatOf).sort((a, b) => (b.recordedAt || 0) - (a.recordedAt || 0)), key = firsts.map(t => t.id).join(",");
+    if (key !== repKey) { repKey = key; const cur = $("tRepeat").value; fillSelect("tRepeat", "No, this is a new reading", firsts.map(t => [t.id, (stampText(null, t.recordedAt) + " · " + (triageLine(t) || "No measurements")).slice(0, 90)])); $("tRepeat").value = firsts.some(t => t.id === cur) ? cur : ""; }
+    $("tRepWrap").classList.toggle("hidden", !firsts.length);
+  }
+  function storedObsHtml(t) {
+    if (!window.PCTO) return ""; const L = PCTO.lines(t.interp); let h = "";
+    if (L.length) h += '<div class="obs"><div class="src"><b>Reference and alert interpretation</b> (as recorded when this was saved)</div>' + L.map(x => '<div class="ol"><b>' + esc(x.label) + ":</b>" + (x.alerts.length ? "" : ' <span class="tone-' + esc(x.tone) + '">' + esc(x.text) + "</span>") +
+      x.alerts.map(a => '<div class="tone-' + esc(x.tone) + '"><b>' + esc(a.message) + '</b><div class="src">Source: ' + esc(a.source.trim() || "not stated") + (a.threshold ? " · Rule: " + esc(a.threshold) : "") + "</div></div>").join("") +
+      (x.reference ? '<div class="src">' + esc(x.reference) + "</div>" : (x.source ? '<div class="src">Source: ' + esc(x.source) + "</div>" : "")) + "</div>").join("") + "</div>";
+    const need = PCTO.unacknowledged(t, obsAcks);
+    if (need.length) h += '<div class="obs-ack"><b>Needs acknowledgement</b>: ' + need.map(it => esc(PCR.VITALS[it.measure].label) + " (" + esc(it.message) + ")").join("; ") +
+      (can("triage.record") ? '<div style="margin-top:6px;"><button class="btn-small btn-secondary" data-tack="' + esc(t.id) + '">Acknowledge…</button></div><div class="hidden" id="tackf-' + esc(t.id) + '" style="margin-top:6px;"><label for="tackn-' + esc(t.id) + '">Note about the alert (optional)</label><input type="text" id="tackn-' + esc(t.id) + '" maxlength="300" autocomplete="off"><button class="btn-small btn-primary" style="margin-top:6px;" data-tackgo="' + esc(t.id) + '">I have seen this alert</button></div>' : "") + "</div>";
+    return h;
+  }
+  function ackNow(id) {
+    const t = triage.find(x => x.id === id); if (!t || !can("triage.record") || !window.PCTO) return;
+    const items = PCTO.unacknowledged(t, obsAcks); if (!items.length) return;
+    const batch = writeBatch(db); PCTO.ackDocs(id, items, { id: me.id, name: myName }, ($("tackn-" + id) || {}).value || "").forEach(d => { batch.set(doc(db, "pc_obs_acks", d.id), child(d.data)); batch.set(doc(collection(db, "pc_audit_logs")), auditDoc("triage.ack", "pc_obs_acks/" + d.id, { measure: d.data.measure })); });
+    batch.commit().catch(saveFailed); ok("Acknowledgement saved on this device. It will sync when you are online.");
+  }
+
   function saveTriage() {
     const msg = $("tMsg"); msg.className = "msg err"; msg.textContent = "";
     const v = { temperatureC: num("tTemp"), bpSys: num("tSys"), bpDia: num("tDia"), pulse: num("tPulse"), respRate: num("tResp"), spo2: num("tSpo2"), weightKg: num("tWeight"), heightCm: num("tHeight"), muacCm: num("tMuac"), glucose: num("tGlu"), painScore: $("tPain").value === "" ? null : Number($("tPain").value) };
@@ -755,25 +836,38 @@
     const ref = doc(collection(db, "pc_triage"));
     const data = child(Object.assign({}, v, { bmi: bmiOf(v.weightKg, v.heightCm, yrs), glucoseUnit: (v.glucose != null || gs) ? unit : null, consciousness: cons, category: cat, notes: notesT }));
     if (gs) { delete data.glucose; Object.assign(data, gs.fields); }   // glucoseStatus, glucoseUnit, glucoseDevice (only when given); no number, no interp
+    // interp, ctx and repeatOf (additive): the interpretation is decided ONCE here, stored with the record and never recomputed when shown. Only when the ranges were really read on this device.
+    let ia = null; const ctxNow = window.PCTO ? PCTO.ctxOf(ctxForm()) : {}, wantAck = !!$("tAck").checked, ackNote = $("tAckNote").value;
+    if (window.PCTO && window.PCO) {
+      ia = PCTO.loadState(rngSt).ok ? PCTO.interpretAll({ values: v, patient: PCTO.patientOf(enc), ctx: PCTO.engineCtx(ctxNow, enc), ranges: rngDocs, alerts: altDocs, date: isoDate(new Date()) }) : null;
+      const f = PCTO.triageFields({ interp: ia && ia.interp, ctx: ctxNow, repeatOf: $("tRepeat").value });
+      if (PCTO.fieldsProblem(f)) { delete f.interp; ia = null; }   // never refuse to record a measurement: save it without the interpretation
+      Object.assign(data, f);
+    }
     const batch = writeBatch(db);
     batch.set(ref, data);
     const upd = {}; if (enc.stage === "registered") upd.stage = "triaged"; if (cat) upd.triageCategory = cat;
     if (Object.keys(upd).length) batch.update(doc(db, "pc_encounters", encId), Object.assign(upd, { updatedAt: serverTimestamp(), updatedBy: me.id }));
     batch.set(doc(collection(db, "pc_audit_logs")), auditDoc("triage.save", "pc_triage/" + ref.id, { category: cat }));
+    // an acknowledgement ticked now is written in the SAME batch as the triage record (rules v33: the record may be created in the same batch)
+    if (ia && ia.needsAck && wantAck) PCTO.ackDocs(ref.id, ia.ackItems, { id: me.id, name: myName }, ackNote).forEach(d => { batch.set(doc(db, "pc_obs_acks", d.id), child(d.data)); batch.set(doc(collection(db, "pc_audit_logs")), auditDoc("triage.ack", "pc_obs_acks/" + d.id, { measure: d.data.measure })); });
     batch.commit().catch(saveFailed);
     ["tTemp", "tSys", "tDia", "tPulse", "tResp", "tSpo2", "tWeight", "tHeight", "tMuac", "tGlu", "tNotes"].forEach(id => { $(id).value = ""; });
     $("tPain").value = ""; $("tCons").value = ""; $("tCat").value = ""; updateBmi();
     $("tGluStatus").value = ""; $("tGluDevice").value = ""; $("tGluDevWrap").classList.add("hidden"); $("tGlu").disabled = false; $("tGluNote").textContent = "";   // the unit stays as chosen
-    ok("Triage saved on this phone. It will sync when you are online.");
+    ["tSite", "tEmerg", "tBreath", "tPreg", "tRepeat"].forEach(id => { $(id).value = ""; }); $("tAck").checked = false; $("tAckNote").value = ""; renderObs();
+    ok("Triage saved on this phone. It will sync when you are online." + (ia && ia.needsAck && !wantAck ? " An alert on it still needs acknowledgement: the record stays marked until someone acknowledges it." : ""));
   }
   function renderTriage() {
+    syncObsForm();
     const list = triage.slice().sort((a, b) => (b.recordedAt || 0) - (a.recordedAt || 0));
     const live = list.filter(t => t.status === "active"), bad = list.filter(t => t.status !== "active");
     $("tList").innerHTML = (live.length ? live.map(t => {
       const fl = flagsFor(t, obsRules && obsRules.ranges);
-      return '<div class="entry"><div class="pt-name">' + esc(stampText(null, t.recordedAt)) + (t.category ? ' <span class="chip ' + (t.category === "emergency" ? "bad" : t.category === "urgent" ? "warn" : "") + '">' + esc(CAT[t.category]) + "</span>" : "") + "</div>" +
+      return '<div class="entry"><div class="pt-name">' + esc(stampText(null, t.recordedAt)) + (t.category ? ' <span class="chip ' + (t.category === "emergency" ? "bad" : t.category === "urgent" ? "warn" : "") + '">' + esc(CAT[t.category]) + "</span>" : "") + (window.PCTO && PCTO.unacknowledged(t, obsAcks).length ? ' <span class="chip bad">Needs acknowledgement</span>' : "") + "</div>" +
         '<div class="pt-meta">' + esc(triageLine(t) || "No measurements") + (t.notes ? "<br>" + esc(t.notes) : "") + "<br>By " + esc(t.recordedByName || "") + "</div>" +
         (fl.length ? '<div class="pt-meta" style="color:var(--warn); margin-top:4px;">' + fl.map(esc).join(" · ") + " (facility warning range, not a diagnosis)</div>" : "") +
+        storedObsHtml(t) +
         (can("triage.record") ? '<div class="op-actions"><button class="btn-small btn-secondary" data-terr="' + esc(t.id) + '">Entered in error</button></div>' : "") + "</div>";
     }).join("") : '<div class="empty">No triage recorded yet.</div>') +
       (bad.length ? '<button type="button" class="btn-small btn-secondary" id="toggleTErr" style="width:100%; margin-top:10px;">' + (showAllTri ? "Hide" : "Show") + " entries marked as error (" + bad.length + ")</button>" + (showAllTri ? bad.map(t => '<div class="entry struck"><div class="pt-name">' + esc(stampText(null, t.recordedAt)) + '</div><div class="pt-meta">Entered in error' + (t.errorReason ? ": " + esc(t.errorReason) : "") + "</div></div>").join("") : "") : "");
@@ -1693,6 +1787,8 @@
     if (!t[2].some(k => can(k))) { $("linkMsg").textContent = "You do not have permission to use the " + t[1] + " tab, so the visit was opened on the first tab."; $("linkMsg").classList.remove("hidden"); return; }
     const b = document.querySelector('#tabs [data-t="' + t[0] + '"]'); if (b) b.click();
   }
+  if (window.PCTO) { fillSelect("tSite", "Not stated", PCTO.METHODS); fillSelect("tBreath", "Not stated", PCTO.BREATHING); fillSelect("tPreg", "Not stated", PCTO.PREGNANCY); fillSelect("tRepeat", "No, this is a new reading", []); }
+  ["tTemp", "tPulse", "tSys", "tDia", "tResp", "tSpo2", "tMuac"].forEach(id => $(id).addEventListener("input", renderObs)); ["tSite", "tEmerg", "tBreath", "tPreg", "tRepeat"].forEach(id => $(id).addEventListener("change", renderObs));
   $("tSaveBtn").onclick = saveTriage; $("cSaveBtn").onclick = addComplaint; $("mSaveBtn").onclick = addMed;
   $("nDraftBtn").onclick = () => saveNote(false); $("nSignBtn").onclick = () => saveNote(true); $("nCancelBtn").onclick = resetNoteForm;
   $("nType").addEventListener("change", syncNoteForm);
@@ -1764,7 +1860,11 @@
   });
   $("xCloseBtn").onclick = closeVisit; $("xCancelBtn").onclick = cancelVisit;
   $("profileBtn").onclick = () => { if (enc) window.mcGo("patient.html?id=" + encodeURIComponent(enc.patientId)); };
-  $("tList").addEventListener("click", e => { const b = e.target.closest("[data-terr]"); if (b) markError("pc_triage", b.dataset.terr, "triage.record", "triage.error"); });
+  $("tList").addEventListener("click", e => {
+    const b = e.target.closest("[data-terr]"); if (b) markError("pc_triage", b.dataset.terr, "triage.record", "triage.error");
+    const a = e.target.closest("[data-tack]"); if (a) { const f = $("tackf-" + a.dataset.tack); if (f) f.classList.toggle("hidden"); }
+    const g = e.target.closest("[data-tackgo]"); if (g) ackNow(g.dataset.tackgo);
+  });
   $("cList").addEventListener("click", e => { const b = e.target.closest("[data-cerr]"); if (b) markError("pc_complaints", b.dataset.cerr, "consult.record", "complaint.error"); });
   $("mList").addEventListener("click", e => { const b = e.target.closest("[data-merr]"); if (b) markError("pc_prior_medications", b.dataset.merr, "consult.record", "priormed.error"); });
   $("nList").addEventListener("click", e => {
@@ -1786,6 +1886,11 @@
     const base = [where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("encounterId", "==", encId), limit(300)];
     const sub = (coll, setter, render) => onSnapshot(query(collection(db, coll), ...base), { includeMetadataChanges: true }, s => { setter(s.docs.map(d => ({ id: d.id, ...d.data() }))); mark(s); render(); renderSummary(); }, () => {});
     sub("pc_triage", v => { triage = v; }, renderTriage);
+    sub("pc_obs_acks", v => { obsAcks = v; }, renderTriage);
+    // the facility's own reference ranges and alert rules (all statuses: the engine uses only approved ones). "ready" only when really read; an empty answer from the cache alone is "unconfirmed", never "none configured".
+    const rbase = [where("businessId", "==", businessId), where("facilityId", "==", facilityId), limit(1000)];
+    const rsub = (coll, setter, key) => onSnapshot(query(collection(db, coll), ...rbase), { includeMetadataChanges: true }, s => { setter(s.docs.map(d => ({ id: d.id, ...d.data() }))); rngSt[key] = s.metadata.fromCache && s.empty ? "unconfirmed" : "ready"; renderObs(); }, () => { rngSt[key] = "error"; renderObs(); });
+    rsub("pc_reference_ranges", v => { rngDocs = v; }, "ranges"); rsub("pc_alert_rules", v => { altDocs = v; }, "alerts");
     sub("pc_complaints", v => { complaints = v; }, renderComplaints);
     sub("pc_prior_medications", v => { meds = v; }, renderMeds);
     sub("pc_clinical_notes", v => { notes = v; }, renderNotes);

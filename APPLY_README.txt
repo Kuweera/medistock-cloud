@@ -1,28 +1,29 @@
-DEV4_APPROVE_DATE_FIX.zip   Developer 4   2026-11-30
+DEV4_VISIT_INTEGRATION.zip   Developer 4   2026-12-01
 ONE zip. Every file is at its final repo path: copy the folders over the repo. If a file is not listed here it is not delivered.
-Needs rules v32 (the Lead's change). Do not publish this without v32: the new approve is refused by v31 and the screen says so.
-sw.js is NOT in this zip. Cached files that changed: investigations.html, pc-ranges-admin.js, pc-ranges.js, pc-obs.js  ->  version mc-v50.
+Built on the tree in for-dev4-latest.zip. NOT touched: treatment.html, encounters.html, pharmacy.html, pc-dispense.js, firestore.rules, sw.js.
+Needs rules v33 (acknowledgement written in the same batch as the triage record).
+
+sw.js (yours to change):  ADD the new file pc-triage-obs.js to the cache list and raise the version: mc-v51 for this zip (mc-v52 if Developer 3's fix lands first).
+  Cached files that changed: encounter.html, pc-ranges.js, pc-obs.js. New cached file: pc-triage-obs.js.
+  Until you do, ONE unit test fails on purpose: "service worker: every local script/page used by the new and Patient Care pages is cached" (encounter.html uses pc-triage-obs.js).
 
 CODE
-  investigations.html            Approve form: "Effective from * (needed to approve)" (empty by default) and "Review by (optional)", errors beside the field, a calm note about a future day, waits for the server's answer.
-  pc-ranges-admin.js             approve() takes both dates from the form, validates them, writes them in the same patch; PCA.todayIso; PCA.approvalDates.
-  pc-ranges.js                   PCR.resolve reports notYetEffective (an approved item whose effective day has not come).
-  pc-obs.js                      PCO.interpret says "not in effect yet" instead of "a proposal awaits approval" for such an item. deviceStatus and statusOfRecord are untouched.
+  encounter.html                  Triage tab: context questions (temperature site, emergency signs, breathing state, pregnancy for women, repeat of an earlier reading), live interpretation, stored interp/ctx/repeatOf, acknowledgement at save (same batch) or later from the card, "Needs acknowledgement" mark. Only the triage part changed; the facility's older warning line is unchanged. 3 original lines edited, the rest is additions.
+  pc-triage-obs.js                NEW. Pure helpers (no clinical value, no database): context, interpretation of each measurement, the fields to store, acknowledgement documents, lines of a saved card read from the stored record.
+  pc-ranges.js                    PCR.shortSource; resolve returns sourceShort; describe uses it (shorter reference line, source and version still named).
+  pc-obs.js                       Snapshot carries rangeSource and alerts[].source. deviceStatus and statusOfRecord untouched.
 
 TESTS AND TEST DATA
-  tests/ranges-approve-date-check.js   NEW. The check for exactly this bug: imported drafts with no date, approve with the reviewer's date; 10 checks per screen size.
-  tests/lab-harness.html               The stand-in now mirrors the approve write rule (?rules=v32 default, ?rules=v31 old). Test only.
-  tests/ranges-3e-demo-check.js        The demonstration now sets the date on the approve form.
-  tests/ranges-admin-browser-check.js  Updated: the error for a missing date is beside the date field.
-  tests/pc-ranges-admin.test.js        New date tests for approve(); the allowed approve keys include the two dates.
-  tests/pc-obs.test.js                 New: the future-date messages (range and rule, with other drafts present).
+  tests/pc-triage-obs.test.js         NEW. 13 unit tests of the helpers.
+  tests/encounter-obs-harness.html    NEW. In-memory stand-in for the real encounter.html; mirrors the v33 acknowledgement rule and the pc_triage limits. Test only. (Developer 2's encounter-harness.html is untouched.)
+  tests/encounter-obs-check.js        NEW. The real visit screen, phone and desktop, 14 checks each.
 
 DOCUMENTS
-  docs/DEV4_APPROVE_DATE_FIX.md                 What the bug was, what changed, results, what is NOT verified. READ FIRST.
-  docs/dev4-approve-date-screenshots/           10 screenshots (phone and desktop): the form, the error beside the field, approved, the future-date note, the old-rules refusal.
+  docs/DEV4_VISIT_INTEGRATION.md      What was built, the exact stored fields, how the two lines look when they disagree, the two places where I changed your decision 5, results, what is NOT verified. READ FIRST.
+  docs/FIELD_EXPLANATIONS.md          The current file from your zip with ONLY my 6 rows added (Where was the temperature taken? / Emergency signs present? / Breathing during the count / Pregnancy / This repeats an earlier reading / Note about the alert (optional)).
+  docs/dev4-visit-screenshots/        14 screenshots (phone and desktop), including visit-obs-*-3-two-lines-disagree.png.
 
-docs/FIELD_EXPLANATIONS.md: no change needed (the approve form reuses the already explained labels).
 Database, rules and permissions: no change from me.
-Run after copying:  node --test "tests/*.test.js"      (expect 327 of 327 on my tree)
-Browser checks (python3 -m http.server 8765 from the repo root):  node tests/ranges-approve-date-check.js ./shots
+Run after copying:  node --test "tests/*.test.js"   (on my tree: 340 run, 339 pass; the one failure is the sw.js test above)
+Browser check (python3 -m http.server 8765 from the repo root):  node tests/encounter-obs-check.js ./shots
 All of this ran on the in-memory stand-in, not the real rules, not real Firebase, not a real device.

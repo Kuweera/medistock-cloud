@@ -72,6 +72,11 @@
     listOf(r.forbidFlags).forEach(function (k) { var v = flagVal(c.flags, k); if (v === null) f.push("flag_not_stated:" + k); else if (v !== false) f.push("flag_outside:" + k); });
     return f;
   }
+  /* One readable line naming where a range or rule comes from (organisation, title, version, page; or the free-text source), at most 160 characters. Shown next to an interpretation and stored in its snapshot, so the record says where its number came from even if the range is later superseded. */
+  function shortSource(r) {
+    r = r || {}; var org = str(r.sourceOrg), t = str(r.sourceTitle || r.guidelineTitle), v = str(r.sourceVersion), pg = str(r.sourcePage), s = t ? [org, t, v ? "version " + v : "", pg].filter(function (x) { return x; }).join(", ") : str(r.source);
+    return s.length > 160 ? s.slice(0, 157) + "..." : s;
+  }
   function codeOf(x) { return x.split(":")[0]; }
   var NOT_STATED = { age_unknown: 1, sex_unknown: 1, pregnancy_not_stated: 1, lactation_not_stated: 1, order_context_missing: 1, setting_not_stated: 1, flag_not_stated: 1 };
   function onlyMissing(f) { return f.length > 0 && f.every(function (x) { return NOT_STATED[codeOf(x)]; }); }
@@ -120,7 +125,7 @@
      contextMissing lists context that was not stated and that a MORE SPECIFIC approved range needs. The laboratory screens show it as a note; the observation engine treats it as "context required". */
   function resolve(inp) {
     inp = inp || {}; var cx = contextOf(inp), date = cx.ctx.date, age = cx.age, ctx = cx.ctx;
-    var out = { basis: "unavailable", state: "unavailable", reason: "no_range", reasonText: WHY.no_range, rangeId: null, rangeKey: null, rangeVersion: null, min: null, max: null, text: "", unit: ctx.unit, source: "", reviewOverdue: false, contextRangesExist: false, pendingExists: false, notYetEffective: false, contextMissing: [],
+    var out = { basis: "unavailable", state: "unavailable", reason: "no_range", reasonText: WHY.no_range, rangeId: null, rangeKey: null, rangeVersion: null, min: null, max: null, text: "", unit: ctx.unit, source: "", sourceShort: "", reviewOverdue: false, contextRangesExist: false, pendingExists: false, notYetEffective: false, contextMissing: [],
       ageMonths: age.months, ageBasis: age.basis, sex: ctx.sex, pregnancy: ctx.pregnancy, lactation: ctx.lactation, setting: ctx.setting, resolvedAt: date, flagAllowed: false };
     var same = function (r) { return r && r.subjectType === inp.subjectType && r.subjectId === inp.subjectId && str(r.paramKey) === str(inp.paramKey); };
     var all = (inp.ranges || []).filter(same), mine = all.filter(function (r) { return r.approvalStatus === "approved"; });
@@ -136,13 +141,13 @@
     partial.forEach(function (p) { if (specificity(p.r) > chosenSpec) p.f.forEach(function (x) { var n = needName(x); if (out.contextMissing.indexOf(n) < 0) out.contextMissing.push(n); }); });
     if (fits.length) {
       var r = best[0]; out.basis = "context_range"; out.state = "range"; out.reason = ""; out.reasonText = ""; out.rangeId = docId(r.rangeKey, r.version); out.rangeKey = r.rangeKey; out.rangeVersion = r.version;
-      out.min = isNum(r.refMin) ? r.refMin : null; out.max = isNum(r.refMax) ? r.refMax : null; out.text = str(r.refText); out.unit = str(r.unit); out.source = str(r.source);
+      out.min = isNum(r.refMin) ? r.refMin : null; out.max = isNum(r.refMax) ? r.refMax : null; out.text = str(r.refText); out.unit = str(r.unit); out.source = str(r.source); out.sourceShort = shortSource(r);
       out.reviewOverdue = isIso(str(r.reviewDate)) && str(r.reviewDate) < date; out.flagAllowed = out.min !== null || out.max !== null; out.boundaryNote = str(r.boundaryNote); return out;
     }
     var lg = inp.legacy;   // the facility's own single range on the catalogue test (it always had a source); used when no context range applies
     if (lg && (isNum(lg.refMin) || isNum(lg.refMax) || str(lg.refText))) {
       out.basis = "legacy_catalogue"; out.state = "legacy"; out.reason = ""; out.reasonText = "Facility setting, not specific to this patient" + (str(lg.refSource) ? " (source: " + str(lg.refSource) + ")" : "") + ".";
-      out.min = isNum(lg.refMin) ? lg.refMin : null; out.max = isNum(lg.refMax) ? lg.refMax : null; out.text = str(lg.refText); out.source = str(lg.refSource); out.flagAllowed = out.min !== null || out.max !== null; return out;
+      out.min = isNum(lg.refMin) ? lg.refMin : null; out.max = isNum(lg.refMax) ? lg.refMax : null; out.text = str(lg.refText); out.source = str(lg.refSource); out.sourceShort = str(lg.refSource).slice(0, 160); out.flagAllowed = out.min !== null || out.max !== null; return out;
     }
     if (mine.length) { for (var i = 0; i < FAIL_ORDER.length; i++) if (fails[FAIL_ORDER[i]]) { out.reason = FAIL_ORDER[i] === "unit" ? "unit_differs" : FAIL_ORDER[i]; break; } if (!out.reason || out.reason === "no_range") out.reason = "age_outside"; out.reasonText = WHY[out.reason] || WHY.no_range; }
     return out;
@@ -176,7 +181,7 @@
     if (res.state === "conflict") return why || WHY.conflict;
     var v = res.min !== null && res.max !== null ? fmt(res.min) + " to " + fmt(res.max) : res.min !== null ? "at least " + fmt(res.min) : res.max !== null ? "up to " + fmt(res.max) : res.text;
     if ((res.min !== null || res.max !== null) && res.text) v += " (" + res.text + ")";
-    var tail = res.basis === "context_range" ? [res.source, "version " + res.rangeVersion].filter(Boolean).join(", ") : "facility setting" + (res.source ? ", " + res.source : "");
+    var src = res.sourceShort || res.source, tail = res.basis === "context_range" ? [src, "version " + res.rangeVersion].filter(Boolean).join(", ") : "facility setting" + (src ? ", " + src : "");
     return "Reference: " + v + (res.unit ? " " + res.unit : "") + " (" + tail + ")" + (res.reviewOverdue ? " — review overdue" : "") + (res.basis === "context_range" && res.ageBasis === "estimated" && res.ageMonths !== null ? " — age estimated" : "");
   }
 
@@ -254,7 +259,7 @@
     return sx && pg && lc && ag && ct && fl && sameKinds;
   }
 
-  var api = { VITALS: VITALS, SEXES: SEXES, PREGS: PREGS, LACTS: LACTS, TYPES: TYPES, STATUSES: STATUSES, PENDING: PENDING, ageOf: ageOf, sexOf: sexOf, pregOf: pregOf, lactOf: lactOf, listOf: listOf, flagVal: flagVal, failures: failures, contextOf: contextOf, codeOf: codeOf, onlyMissing: onlyMissing, needName: needName, isPending: isPending, check: check, specificity: specificity, resolve: resolve, flag: flag, describe: describe, contextText: contextText, ageText: ageText,
+  var api = { shortSource: shortSource, VITALS: VITALS, SEXES: SEXES, PREGS: PREGS, LACTS: LACTS, TYPES: TYPES, STATUSES: STATUSES, PENDING: PENDING, ageOf: ageOf, sexOf: sexOf, pregOf: pregOf, lactOf: lactOf, listOf: listOf, flagVal: flagVal, failures: failures, contextOf: contextOf, codeOf: codeOf, onlyMissing: onlyMissing, needName: needName, isPending: isPending, check: check, specificity: specificity, resolve: resolve, flag: flag, describe: describe, contextText: contextText, ageText: ageText,
     refAppliedOf: refAppliedOf, staleNotice: staleNotice, validate: validate, approvalErrors: approvalErrors, approvalStampErrors: approvalStampErrors, cleanForWrite: cleanForWrite, conflictRisk: conflictRisk, docId: docId, newRangeKey: newRangeKey, normUnit: normUnit, isIso: isIso, WHY: WHY };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCR = api;
 })(typeof self !== "undefined" ? self : (typeof window !== "undefined" ? window : this));
