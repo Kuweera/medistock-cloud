@@ -232,3 +232,9 @@ Wording rule: notifications are "scheduled on this device", never "delivered".
 ## 29. Dev3 zip 3 and rules v33 CI (2026-12-01)
 - Dev3 zip 3 (reason line "Cannot confirm yet." above a disabled Confirm; corrected real-device script v2) accepted. All unit tests (370) and every browser check pass on one tree (in-memory stand-ins). `sw.js` mc-v51.
 - Rules v33 CI green (102 of 102). The CI log shows "maximum of 1000 expressions" on `pc_triage` create (L704) inside the REFUSED ack batches. The accepted batch in that test was small, so test `v33b` was added with the real visit-screen shape (interp with 7 keys, ctx, repeatOf, two acknowledgements). If v33b fails in CI, the triage create rule must be refactored before Developer 4's zip goes live.
+
+## 30. Dev4 visit-screen integration and Dev3 zip 4 (2026-12-01)
+- Dev4: triage form questions, live interpretation, `interp`/`ctx`/`repeatOf` stored once, acknowledgement in the SAME batch (rules v33), Save never blocked by an alert, old facility warning line unchanged. New file `pc-triage-obs.js` (cached by `sw.js`). Pregnancy: a female patient gets an optional question; the history type `pregnancy_breastfeeding` is NOT used to set pregnant (it also means breastfeeding). Male patients: not pregnant / not lactating given to the engine for the calculation only, not stored.
+- Known consequence: a nurse needs `patient.view` to read the ranges. A user with only `triage.record` sees no interpretation (a plain message). Emulator test `v33c`.
+- Dev3 zip 4: refusal reason read from the server (`getDocFromServer`), plain fallback without raw codes, old-queue box titled "Saved by an older version of this page", script v3.
+- `sw.js` mc-v53. One tree with both zips: node 384/384.
