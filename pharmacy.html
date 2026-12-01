@@ -40,7 +40,8 @@
   .btn-danger-outline{background:transparent; color:var(--danger); border:1px solid var(--danger);}
   .hidden{display:none !important;}
   .empty{color:var(--muted); font-size:13px; text-align:center; padding:14px 0;}
-  .msg{font-size:13px; margin-top:8px; line-height:1.5;} .msg.err{color:var(--danger);} .msg.ok{color:var(--accent2);}
+  .msg{font-size:13px; margin-top:8px; line-height:1.5;} .msg.err{color:var(--danger);} .msg.ok{color:var(--accent2);} .msg.neutral{color:var(--muted);}
+  a{color:var(--accent);} #refusedBanner a{font-weight:700; text-decoration:underline;}   /* the theme's link colour, readable in the dark theme too */
   .hint2{font-size:11.5px; color:var(--muted); line-height:1.5; margin-top:6px;}
   .pill-row{display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px;}
   .pill-btn{background:var(--card); color:var(--text); border:1px solid var(--border); padding:8px 13px; border-radius:999px; font-size:12.5px; font-weight:600; min-height:40px;}
@@ -244,7 +245,7 @@
 <script src="pc-dispense.js"></script>
 <script src="pc-dispense-ext.js"></script>
 <script type="module">
-  const { initializeApp, getAuth, onAuthStateChanged, getFirestore, doc, getDoc: _getDoc, getDocs, setDoc, collection, onSnapshot, serverTimestamp, query, where, limit, runTransaction, getDocFromCache, writeBatch, increment } = window.top.MC.api(window);
+  const { initializeApp, getAuth, onAuthStateChanged, getFirestore, doc, getDoc: _getDoc, getDocs, setDoc, collection, onSnapshot, serverTimestamp, query, where, limit, runTransaction, getDocFromCache, getDocFromServer, writeBatch, increment } = window.top.MC.api(window);
 
   async function getDoc(ref) {
     try { const c = await getDocFromCache(ref); if (c.exists()) return c; } catch (e) {}
@@ -273,7 +274,7 @@
   const tsMs = v => v && typeof v.toMillis === "function" ? v.toMillis() : (typeof v === "number" ? v : 0);
 
   function showGate(msg) { $("gateMsg").innerHTML = msg; $("gateCard").classList.remove("hidden"); $("mainArea").classList.add("hidden"); }
-  function ok(m) { const el = $("doneMsg"); el.className = "msg ok"; el.textContent = m; }
+  function ok(m, cls) { const el = $("doneMsg"); el.className = "msg " + (cls || "ok"); el.textContent = m; }
   function stockText(d, base) {
     base = num(base); const u = d.baseUnit || "unit";
     const bps = num(d.baseUnitsPerStock), bpi = num(d.basePerIntermediate); let stock = 0, rem = base;
@@ -1048,7 +1049,7 @@
     catch (err) { D.busy = false; D.msg = PCD.friendlyError(err); D.msgClass = "err"; renderAct(); return; }
     const out = built.result, rid = params.requestId;
     const rec = makeRecord(params, out.lines || pl.allocations, { total: st.prescribed, dispensedTo: PCD.r4(st.dispensed + params.qty), outstanding: out.outstanding, bill: mny.total > 0 ? { unitPrice: mny.unitPrice, total: mny.total, paid: mny.paid, outstanding: mny.outstanding, status: mny.status, method: params.finance.method || "" } : null });
-    const line = { requestId: rid, orderId: D.id, drugId: D.drugId, drugName: dr.name, patientName: i.patientName, qty: params.qty, unit: dr.baseUnit || "unit", at: Date.now(), rxBefore: st.dispensed, allocations: (out.lines || []).map(l => ({ batchId: l.batchId || null, qty: l.qty })), rec: rec };
+    const line = { requestId: rid, orderId: D.id, drugId: D.drugId, drugName: dr.name, patientName: i.patientName, qty: params.qty, unit: dr.baseUnit || "unit", at: Date.now(), rxBefore: st.dispensed, rxExisted: !!D.rx, allocations: (out.lines || []).map(l => ({ batchId: l.batchId || null, qty: l.qty })), rec: rec };
     if (!journal.add(line)) { D.busy = false; D.msg = "This device could not save its safety record (storage is full or blocked), so nothing was dispensed. Free some space and try again."; D.msgClass = "err"; renderAct(); return; }
     watchLine(rid);
     let sent; try { sent = built.commit(); } catch (err) { sent = Promise.reject(err); }   // not awaited: offline it only settles when the server answers; a throw is a refusal, never a stuck "Saving…"
@@ -1081,22 +1082,33 @@
     if (empty) { markRefused(rid, null); return; }
     if (n < 12) setTimeout(() => { if (journal && journal.get(rid) && journal.get(rid).status === "pending") verifyGone(rid, n + 1); }, 5000);
   }
-  // Why was it refused? The FIRST message uses only what is certain (permission, stopped order, the error code). A moment later, once this screen's own data has settled (the SDK takes this device's
-  // unsent write out of the view when the server refuses it), it is explained again from the data: another device dispensed first, or not enough stock. This device's own write is never counted as "another device".
-  function explainCtx(l, settled) {
+  // Why was it refused? The FIRST message uses only what is certain (permission, stopped order). Then it asks the SERVER directly (one read of the prescription and the medicine), because this screen's own lists
+  // may not have caught up with the other device yet: if the server shows more dispensed than this screen showed when the pharmacist confirmed, and the last request is not this device's, another device dispensed first.
+  // Unknown causes are said in plain words (never a raw error code); the code is kept in the journal for support.
+  function explainCtx(l, settled, facts) {
     const rx = rxOf(l.orderId), dr = drugs.find(d => d.id === l.drugId), mine = !!(rx && rx.lastRequestId === l.requestId);
-    return { canDispense: can("dispense.perform"), orderStatusNow: orders.has(l.orderId) ? "active" : "stopped", rxBefore: l.rxBefore, rxNow: settled && rx && !mine ? num(rx.qtyDispensed) : null,
-      stockNow: settled && dr ? num(dr.currentStockBase) : null, qty: l.qty };
+    return { requestId: l.requestId, canDispense: can("dispense.perform"), orderStatusNow: orders.has(l.orderId) ? "active" : "stopped", rxBefore: l.rxBefore, rxExisted: !!l.rxExisted, rxNow: settled && rx && !mine ? num(rx.qtyDispensed) : null,
+      stockNow: settled && dr ? num(dr.currentStockBase) : null, qty: l.qty, server: facts || null };
+  }
+  async function serverFacts(l) {
+    const out = {}; if (typeof getDocFromServer !== "function") return out;
+    try { const x = await getDocFromServer(doc(db, "prescriptions", l.orderId)); out.rx = x.exists() ? { exists: true, qtyDispensed: num(x.data().qtyDispensed), lastRequestId: x.data().lastRequestId || "" } : { exists: false }; } catch (e) {}
+    try { const x = await getDocFromServer(doc(db, "drugs", l.drugId)); if (x.exists()) out.stock = num(x.data().currentStockBase); } catch (e) {}
+    return out;
+  }
+  async function refineRefusal(rid, err, n) {
+    const l0 = journal && journal.get(rid); if (!l0 || l0.status !== "refused" || l0.known) return;
+    const facts = await serverFacts(l0), cur = journal && journal.get(rid); if (!cur || cur.status !== "refused" || cur.known) return;
+    const ex = PCD.explainRefusal(err, explainCtx(cur, true, facts));
+    if (ex.known) { journal.update(rid, { reason: ex.text, why: ex.reason, known: true, code: ex.code || cur.code || "" }); changed(rid); return; }
+    if (n < 3) setTimeout(() => refineRefusal(rid, err, n + 1), [1000, 4000, 12000][n]);
   }
   function markRefused(rid, err) {
     const l = journal && journal.get(rid); if (!l) return;
-    const ex = PCD.explainRefusal(err, explainCtx(l, false));
-    if (!(l.status === "refused" && l.known && !ex.known)) journal.update(rid, { status: "refused", reason: ex.text, why: ex.reason, known: ex.known, refusedAt: l.refusedAt || Date.now() });
+    const ex = PCD.explainRefusal(err, explainCtx(l, false, null));
+    if (!(l.status === "refused" && l.known && !ex.known)) journal.update(rid, { status: "refused", reason: ex.text, why: ex.reason, known: ex.known, code: ex.code || l.code || "", refusedAt: l.refusedAt || Date.now() });
     stopWatch(rid); changed(rid);
-    setTimeout(() => {
-      const cur = journal && journal.get(rid); if (!cur || cur.status !== "refused" || cur.known) return;
-      const ex2 = PCD.explainRefusal(err, explainCtx(cur, true)); if (ex2.known) { journal.update(rid, { reason: ex2.text, why: ex2.reason, known: true }); changed(rid); }
-    }, 900);
+    refineRefusal(rid, err, 0);
   }
   function seenRefusal(rid) { if (journal && journal.get(rid) && journal.get(rid).status === "refused") { journal.remove(rid); changed(rid); } }
   function renderRefusedBanner() {
@@ -1108,7 +1120,7 @@
   function renderSync() {
     const items = queue ? queue.list() : [], wait = items.filter(x => x.status !== "conflict"), bad = items.filter(x => x.status === "conflict");
     $("syncCard").classList.toggle("hidden", items.length === 0);
-    $("syncText").innerHTML = "<b>" + wait.length + "</b> dispensing waiting to be confirmed by the server" + (bad.length ? ' · <b style="color:var(--danger)">' + bad.length + " with a problem</b>" : "") + '<div class="hint2">Waiting items have NOT reduced stock yet.</div>';
+    $("syncText").innerHTML = "Saved by an older version of this page: <b>" + wait.length + "</b> dispensing waiting to be confirmed by the server" + (bad.length ? ' · <b style="color:var(--danger)">' + bad.length + " with a problem</b>" : "") + '<div class="hint2">Waiting items have NOT reduced stock yet.</div>';
     $("syncBtn").disabled = syncing || wait.length === 0; $("syncBtn").textContent = syncing ? "Sending…" : "Send waiting items now";
     $("syncList").innerHTML = items.map(x => '<div class="pt" style="cursor:default"><div class="pt-name">' + esc(x.summary.patientName) + " · " + esc(x.summary.drugName) + " · " + esc(x.summary.qty) + " " + esc(x.summary.unit) + '(s) <span class="chip ' + (x.status === "conflict" ? "bad" : "warn") + '">' + (x.status === "conflict" ? "Problem" : "Pending sync") + "</span></div>" +
       '<div class="pt-meta">Saved ' + esc(fmtWhen(x.createdAt)) + (x.message ? "<br>" + esc(x.message) : "") + "</div>" +
@@ -1119,7 +1131,7 @@
     syncing = true; renderSync();
     try {
       const res = await PCD.syncQueue(tools, queue, async it => (await getDocs(query(collection(db, "batches"), where("businessId", "==", businessId), where("shopId", "==", facilityId), where("drugId", "==", it.params.drugId)))).docs.map(d => d.id), { makeHook: prm => (prm.finance && prm.finance.unitPrice * prm.qty > 0) ? PCX.financeHook(tools, prm.finance) : null });
-      if (!quiet || res.done || res.conflicts) ok(res.done + " confirmed by the server" + (res.conflicts ? ", " + res.conflicts + " with a problem" : "") + (res.waiting ? ", " + res.waiting + " still waiting" : "") + ".");
+      if (!quiet || res.done || res.conflicts) ok("Items saved by an older version of this page: " + res.done + " confirmed by the server" + (res.conflicts ? ", " + res.conflicts + " with a problem (see the box above: read the reason, then remove it or ask the pharmacist in charge)" : "") + (res.waiting ? ", " + res.waiting + " still waiting" : "") + ".", res.conflicts ? "err" : (res.waiting && !res.done ? "neutral" : "ok"));
     } catch (e) { ok("Could not send waiting items: " + PCD.friendlyError(e)); }
     syncing = false; renderSync(); renderList(); if (D && !D.result) loadDrug();
   }
@@ -1280,7 +1292,7 @@
     $("tabReports").classList.toggle("hidden", !can("dispense.report"));
     $("cnBar").classList.toggle("hidden", !can("treatment.prescribe"));   // Stage C: only users who may prescribe can request a consumable
     queue = PCD.Queue(window.localStorage, "mcDispQ:" + me.id + ":" + facilityId);   // the OLD queue: kept only so items saved before this version can still be shown and sent
-    journal = PCD.makeJournal(window.localStorage, me.id, facilityId); journal.list().forEach(l => { if (l.status === "pending") watchLine(l.requestId); }); renderRefusedBanner();
+    journal = PCD.makeJournal(window.localStorage, me.id, facilityId); journal.list().forEach(l => { if (l.status === "pending") watchLine(l.requestId); else if (l.status === "refused" && !l.known) refineRefusal(l.requestId, l.code ? { code: l.code } : null, 0); }); renderRefusedBanner();
     $("refusedBanner").addEventListener("click", e => { if (e.target.closest("[data-act=gohist]")) { e.preventDefault(); document.querySelector('#tabs [data-t="history"]').click(); } });
     $("hMonth").value = $("rMonth").value = localDay().slice(0, 7);
     renderSync();

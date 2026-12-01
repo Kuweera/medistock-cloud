@@ -444,17 +444,24 @@
     var n = 0, q = 0; (lines || []).forEach(function (l) { if (l.status === "pending" && l.orderId === orderId) { n++; q = r4(q + num(l.qty)); } }); return { count: n, qty: q };
   }
   var REFUSAL_TAIL = "The medicine may already have been handed over: the pharmacist must decide what to do. Nothing was recorded by the server, so stock and money are unchanged there.";
-  /* Why did the server not accept it? Plain words when the cause is known from what this device can see.
-     err: the commit error (or null when only the missing record is known). ctx: { canDispense, orderStatusNow, rxBefore, rxNow, stockNow, qty }. Returns { known, reason, text } (text = reason + the tail). */
+  /* Why did the server not accept it? Plain words when the cause is known; NEVER a raw error code in the text (the code is returned separately for support).
+     err: the commit error (or null when only the missing record is known).
+     ctx: { requestId, canDispense, orderStatusNow, rxBefore (what this screen showed as dispensed when the pharmacist confirmed), rxNow (the screen's data now; this device's own write already excluded), stockNow, qty,
+            server: { rx: { exists, qtyDispensed, lastRequestId } | null, stock } }  <- read from the SERVER after the refusal: it does not depend on this screen's lists having caught up.
+     Returns { known, reason, text, code }; text = reason + the hand-over warning. */
+  var UNKNOWN_REFUSAL = "The server refused it. Another device may have dispensed this prescription first, or the stock or your access may have changed. Check the History on the other device and the stock.";
   function explainRefusal(err, ctx) {
-    ctx = ctx || {}; var code = err && err.code ? String(err.code).replace(/^firestore\//, "") : "", why = "", known = true;
+    ctx = ctx || {}; var code = err && err.code ? String(err.code).replace(/^firestore\//, "") : "", why = "", known = true, sv = ctx.server || {}, sr = sv.rx || null;
+    var first = "Another device dispensed this prescription first, so this screen was out of date.";
     if (ctx.canDispense === false) why = "You no longer have permission to dispense.";
     else if (ctx.orderStatusNow && ctx.orderStatusNow !== "active") why = "The prescription was stopped or changed on another device.";
-    else if (ctx.rxNow != null && ctx.rxBefore != null && num(ctx.rxNow) > num(ctx.rxBefore) + 1e-9) why = "This prescription was already dispensed (or part dispensed) on another device, so this screen was out of date.";
+    else if (sr && sr.exists && num(sr.qtyDispensed) > num(ctx.rxBefore) + 1e-9 && (!ctx.requestId || sr.lastRequestId !== ctx.requestId)) why = first + " The server already shows " + num(sr.qtyDispensed) + " dispensed.";
+    else if (ctx.rxNow != null && ctx.rxBefore != null && num(ctx.rxNow) > num(ctx.rxBefore) + 1e-9) why = first;
+    else if (sv.stock != null && ctx.qty != null && num(sv.stock) + 1e-9 < num(ctx.qty)) why = "There was not enough stock when the server checked.";
     else if (ctx.stockNow != null && ctx.qty != null && num(ctx.stockNow) + 1e-9 < num(ctx.qty)) why = "There was not enough stock when the server checked.";
-    else if (code === "not-found") why = "A record this dispensing needed was not found on the server (this screen may have been out of date).";
-    else { known = false; why = "The server did not accept it (the cause is not known on this device" + (code ? ": " + code : "") + ")."; }
-    return { known: known, reason: why, text: why + " " + REFUSAL_TAIL };
+    else if (code === "not-found" || (sr && sr.exists === false && ctx.rxExisted)) why = "A record this dispensing needed was not found on the server (this screen may have been out of date).";
+    else { known = false; why = UNKNOWN_REFUSAL; }
+    return { known: known, reason: why, text: why + " " + REFUSAL_TAIL, code: code };
   }
 
   // stock that is below zero in the view (this device's own screen warns; nothing else is changed)
@@ -705,7 +712,7 @@
     consumableRequest: consumableRequest, isConsumableItem: isConsumableItem, stockLine: stockLine,
     closeVisitWrites: closeVisitWrites, takeHomeVisit: takeHomeVisit,
     INGREDIENT_IGNORE: INGREDIENT_IGNORE, ingredientWords: ingredientWords, duplicateOrders: duplicateOrders, duplicateText: duplicateText,
-    batchOps: batchOps, makeJournal: makeJournal, pendingTakenFromJournal: pendingTakenFromJournal, pendingForOrder: pendingForOrder, explainRefusal: explainRefusal, REFUSAL_TAIL: REFUSAL_TAIL,
+    batchOps: batchOps, makeJournal: makeJournal, pendingTakenFromJournal: pendingTakenFromJournal, pendingForOrder: pendingForOrder, explainRefusal: explainRefusal, REFUSAL_TAIL: REFUSAL_TAIL, UNKNOWN_REFUSAL: UNKNOWN_REFUSAL,
     buildDispenseBatch: buildDispenseBatch, applyDispense: applyDispense, belowZero: belowZero,
     receiptText: receiptText, receiptNo: receiptNo, RECEIPT_KEEP: RECEIPT_KEEP, RECEIPT_UNCONFIRMED: RECEIPT_UNCONFIRMED, RECEIPT_REFUSED: RECEIPT_REFUSED, FREQ_MISSING: FREQ_MISSING };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.PCD = api;

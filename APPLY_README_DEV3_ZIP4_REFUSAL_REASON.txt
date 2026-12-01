@@ -1,0 +1,33 @@
+MediStock Cloud - Developer 3 (2026-12-01): ZIP 4 - the refusal reason from the owner's real-device run, the old-queue message, the History link colour, script v3.
+Apply on top of zip 3. Rules stay at v30. No rules, schema or permission change. sw.js: NOT in this zip; this zip needs mc-v52 (the Lead delivers it).
+Files at their final paths (7): pc-dispense.js, pharmacy.html, tests/batch-core.js, tests/batch-sync-check.js, tests/dispense-journal.test.js, tests/refused-other-device-check.js (new), docs/DEV3_REAL_DEVICE_TEST_SCRIPT.md (v3, replaces v2). Not touched: protected files, encounter.html, treatment.html.
+
+1. THE REFUSAL REASON ("cause is not known on this device: permission-denied")
+   WHY the second explanation did not upgrade it (found by reading the code and reproducing the owner's message in a two-device test; NOT yet seen on his phone):
+   - Device B fully dispensed P2, so the prescription's status became "completed". This page keeps completed prescriptions in rxDone, which it loads ONLY when the "Fully dispensed" list is opened (ensureDone / doneLoaded).
+     So on device A, rxOf(orderId) found NOTHING (not in the pending or partial lists, and rxDone was never loaded): rxNow = null, nothing to compare, "not known". It was not the "mine" test (lastRequestId) and not the 900 ms timing.
+     Even for other states (partial), A's lists can lag behind the server right after a reconnect (the refusal arrives before the other device's change reaches A's listener).
+   THE FIX: the explanation no longer depends on this screen's lists. After a refusal it asks the SERVER directly (getDocFromServer: the prescription and the medicine, two reads, only after a refusal). Rule: if the server shows MORE dispensed than this screen showed when the pharmacist confirmed
+   (rxBefore) AND the server's lastRequestId is not this device's own request, then: "Another device dispensed this prescription first, so this screen was out of date. The server already shows N dispensed." Also: server stock lower than the quantity -> not enough stock;
+   the prescription missing although this screen held it -> not found. It is retried at +1 s, +4 s, +12 s and again when the page opens (for refused lines still "not known"). It can only turn "not known" into a known reason.
+   The fallback never shows a raw code: "The server refused it. Another device may have dispensed this prescription first, or the stock or your access may have changed. Check the History on the other device and the stock." (the code, e.g. permission-denied, is kept in the journal line for support).
+   Your questions: is rxOf found on A after B fully dispensed? NO (rxDone not loaded). Is lastRequestId A's own? Not the cause (A's refused write is removed by the SDK). rxBefore 0 and rxNow 6? rxBefore was 0; rxNow was null (not found), now replaced by the server's 6.
+2. THE OLD QUEUE ("0 confirmed by the server, 1 with a problem." in green at 05:10)
+   - The only code that ever put an item into the old queue (mcDispQ:<user>:<facility>) is queueIt(), which NO code calls any more since zip 2 (grep: one definition, no caller). With this version a new item CANNOT get into the old queue.
+   - So that item was saved by an OLDER version of the page on that phone (any dispensing made offline before zip 2 was running there, for example a test during the earlier versions, or the old page served from the service worker's cache before the update reached the phone).
+     I cannot tell which from here; each old item shows "Saved <date and time>", patient, medicine and quantity, and the script now asks the owner to write those down.
+   - The message is no longer green when something has a problem: red (class err) with "Items saved by an older version of this page: 0 confirmed by the server, 1 with a problem (see the box above: read the reason, then remove it or ask the pharmacist in charge)";
+     grey (neutral) when items are only still waiting; green only when items were confirmed and none has a problem. The old-queue box is titled "Saved by an older version of this page: N dispensing waiting ...".
+3. SMALL: (a) the "History" link in the red banner now uses the theme link colour (var(--accent), light and dark; tested in both) and is underlined/bold; (b) script v3: the counter is about 4 for a fully paid dispensing (batch, medicine, receipt, sale), about 7 to 8 on credit;
+   rows added with screenshots: P1 outstanding 3 (not 6) while pending (list card and open card); closing and reopening OFFLINE keeps the receipt and the mark; closing and reopening ONLINE keeps the refused row and its reason; the expected refusal reason text; what to write down about an "older version" box.
+
+TESTS (stand-ins; NOT real Firebase, NOT the real rules, NOT a real device)
+   tests/refused-other-device-check.js (new, two stand-ins = two browser contexts): A offline dispenses 6 of 6, B online fully dispenses it first and is confirmed; B's committed documents are handed to A as the server's truth (window.__hb.setServer); A reconnects and is refused.
+     Variant 1 (A's view catches up) and variant 2 (A's view has NOT caught up): both show "Another device dispensed this prescription first ... The server already shows 6 dispensed", no raw code, the hand-over warning, the code kept in the journal, B's stock 20 -> 14 once;
+     the reason survives a reload. A refusal with no findable cause shows the plain fallback, no raw code. Run against the zip 3 page logic the same test FAILS with the owner's exact message (reproduces the report).
+   tests/batch-sync-check.js: reasons reworded (plain fallback, code kept); old-queue problem message is red and says where it comes from; a good old item stays green; the banner link colour (light and dark).
+   tests/dispense-journal.test.js: explainRefusal with server facts, never a raw code (8 tests). tests/batch-core.js: setServer, getDocFromServer, viewLags (another device's state; a lagging view).
+   node --test "tests/*.test.js": 353 of 353. Browser: the 29 original checks 29 of 29, plus receipt-check, duplicate-warning-check, stageE-clinical-check, stageE-reminder-timings-check, batch-sync-check, mc-core-counter-check, confirm-reason-check, refused-other-device-check: 37 of 37.
+NOT VERIFIED
+   The root cause is established from code and a reproduction in a stand-in, NOT on the phone; that getDocFromServer is exposed by MC.api exactly as the SDK's (it is copied from the SDK's exports, but no test runs the real SDK); that the real rules answer the prescription read for this user;
+   how the real SDK orders the rejection and the listener updates after a reconnect; where the owner's old-queue item came from; a real device; two real devices; the service worker.
