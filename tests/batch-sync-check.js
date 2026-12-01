@@ -63,8 +63,11 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
     await p.f.locator("#actCard h2", { hasText: "Not accepted by the server" }).waitFor({ timeout: 8000 }); const card = await p.f.locator("#actCard").innerText();
     assert.match(card, /may already have been handed over/); assert.match(card, /pharmacist must decide/); assert.match(await p.f.locator("#actCard .recordtext").innerText(), /NOT ACCEPTED by the server/); assert.doesNotMatch(card, /Dispensed and confirmed/);
     assert.equal((await p.db("get", "drugs", "d1")).currentStockBase, stock0, "stock is back"); assert.equal(await p.db("get", "prescriptions", "o1"), null, "no prescription was written");
-    await p.page.waitForTimeout(1300); assert.equal((await p.journal())[0].status, "refused"); assert.match((await p.journal())[0].reason, /cause is not known on this device: permission-denied/, "this device's own pending write is never mistaken for another device");
+    await p.page.waitForTimeout(1300); assert.equal((await p.journal())[0].status, "refused"); assert.match((await p.journal())[0].reason, /Another device may have dispensed this prescription first, or the stock or your access may have changed/, "unknown cause: plain words, and this device's own pending write is never mistaken for another device"); assert.doesNotMatch((await p.journal())[0].reason, /permission-denied/, "no raw code for the pharmacist"); assert.equal((await p.journal())[0].code, "permission-denied", "the code is kept for support");
     await p.f.locator('#actCard [data-act="close"]').click(); assert.equal(await p.f.locator("#refusedBanner").isVisible(), true); assert.match(await p.f.locator("#refusedBanner").innerText(), /1 dispensing not accepted by the server/);
+    // the "History" link in the banner uses the theme's link colour (light and dark), not the browser's default blue
+    const linkIsTheme = () => p.f.locator("#refusedBanner a").evaluate(a => { const t = document.createElement("span"); t.style.color = "var(--accent)"; document.body.appendChild(t); const r = getComputedStyle(t).color === getComputedStyle(a).color; t.remove(); return r; });
+    assert.equal(await linkIsTheme(), true, "light theme"); await p.f.locator("html").evaluate(h => h.setAttribute("data-theme", "dark")); assert.equal(await linkIsTheme(), true, "dark theme"); await p.f.locator("html").evaluate(h => h.removeAttribute("data-theme"));
     await p.tab("history"); const r = await p.f.locator("#hList .pt").first().innerText(); assert.match(r, /not accepted by the server/); assert.match(r, /handed over/); await p.page.screenshot({ path: OUT + "/batch-refused-mobile.png", fullPage: true });
     await p.page.reload(); await p.f.locator("#list .pt").first().waitFor(); await p.page.waitForTimeout(500); assert.equal((await p.journal()).length, 1, "a refusal survives a reload"); await p.tab("history"); assert.match(await p.f.locator("#hList .pt").first().innerText(), /not accepted by the server/);
     await p.f.locator('#hList [data-act="seen"]').click(); await p.page.waitForTimeout(300); assert.equal((await p.journal()).length, 0, "only Seen removes it"); assert.equal(await p.f.locator("#refusedBanner").isVisible(), false);
@@ -80,7 +83,7 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
     await p.f.locator('#list .pt[data-id="o1"]').click(); await p.f.locator("#cPat").waitFor();
     await p.page.evaluate(() => { window.__db.store.set("prescriptions/o1", { businessId: "biz1", facilityId: "shop1", status: "partially_dispensed", qtyPrescribed: 20, qtyDispensed: 12, qtyOutstanding: 8, drugId: "d1", patientId: "p1", qtyUnknown: false }); });
     await p.f.locator("#cPat").check(); await p.f.locator("#cMed").check(); await p.f.locator("#qDo").fill("5"); await p.f.locator('#actCard [data-act="pay"][data-m="full"]').click(); await p.go();
-    await p.f.locator("#actCard h2", { hasText: "Not accepted by the server" }).waitFor({ timeout: 8000 }); await p.page.waitForTimeout(1400); assert.match(await p.f.locator("#actCard").innerText(), /already dispensed .* on another device, so this screen was out of date/); assert.match(await p.f.locator("#actCard").innerText(), /may already have been handed over/);
+    await p.f.locator("#actCard h2", { hasText: "Not accepted by the server" }).waitFor({ timeout: 8000 }); await p.page.waitForTimeout(1400); assert.match(await p.f.locator("#actCard").innerText(), /Another device dispensed this prescription first, so this screen was out of date/); assert.match(await p.f.locator("#actCard").innerText(), /may already have been handed over/);
     assert.equal((await p.db("get", "prescriptions", "o1")).qtyDispensed, 12, "the other device's record is untouched");
     await p.ctx.close(); }
   { const p = await open();   // (b) the screen holds a prescription that no longer exists on the server: our update is refused
@@ -115,7 +118,17 @@ const OUT = process.argv[2] || ".", H = "http://localhost:8765/tests/harness.htm
     const p = await open("?persist=1&sched=1", null, ctx); assert.equal(await p.f.locator("#syncCard").isVisible(), true, "the old item is shown"); assert.match(await p.f.locator("#syncText").innerText(), /1 dispensing waiting/);
     await p.page.evaluate(() => window.dispatchEvent(new Event("online"))); await p.page.waitForFunction(() => window.__db.all("dispense_records").some(r => r.requestId === "oldreq0001abcdef"), null, { timeout: 15000 });
     assert.equal((await p.db("all", "dispense_records")).find(r => r.requestId === "oldreq0001abcdef").source, "offline_replay", "the old path still writes what it always wrote");
-    assert.equal(await p.hb(() => window.__hb.commits), 0, "the old item did not use the batch path"); await p.ctx.close(); }
+    assert.equal(await p.hb(() => window.__hb.commits), 0, "the old item did not use the batch path"); assert.equal(await p.f.locator("#doneMsg").getAttribute("class"), "msg ok", "good news is green"); await p.ctx.close(); }
+
+  // 9b. an old queue item that the server cannot accept: the result is RED (never green), says where the item comes from, and tells the pharmacist what to do
+  { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const bad = JSON.stringify([{ requestId: "oldbad0001abcdef", createdAt: Date.now() - 60000, status: "pending", attempts: 0, message: "", summary: { patientName: "Test Patient One", drugName: "Paracetamol 500mg", qty: 999, unit: "Tablet" },
+      params: { businessId: "biz1", facilityId: "shop1", uid: "owner1", userName: "Owner One", orderId: "o1", drugId: "d1", qty: 999, requestId: "oldbad0001abcdef", mode: "fefo", patientConfirmed: true, medicineConfirmed: true, handedOver: false, localDay: new Date().toISOString().slice(0, 10) } }]);
+    await ctx.addInitScript(v => { try { if (!localStorage.getItem("mcDispQ:owner1:shop1")) localStorage.setItem("mcDispQ:owner1:shop1", v); } catch (e) {} }, bad);
+    const p = await open("?persist=1&sched=1", null, ctx); assert.match(await p.f.locator("#syncText").innerText(), /Saved by an older version of this page: 1 dispensing waiting/);
+    await p.page.evaluate(() => window.dispatchEvent(new Event("online"))); await p.f.locator("#doneMsg", { hasText: "with a problem" }).waitFor({ timeout: 15000 });
+    assert.equal(await p.f.locator("#doneMsg").getAttribute("class"), "msg err", "a problem is never green"); assert.match(await p.f.locator("#doneMsg").innerText(), /Items saved by an older version of this page: 0 confirmed by the server, 1 with a problem/);
+    await p.page.screenshot({ path: OUT + "/batch-old-queue-problem-mobile.png", fullPage: true }); await p.ctx.close(); }
 
   // 10. desktop width, no sideways scroll
   { const p = await open("?persist=1&sched=1", { width: 1280, height: 800 }); await p.fill("o1", 5, "full"); await p.go(); assert.equal(await p.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true); await p.page.screenshot({ path: OUT + "/batch-desktop.png" }); await p.ctx.close(); }

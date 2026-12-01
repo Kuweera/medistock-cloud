@@ -11,6 +11,7 @@
       var api = h.api, store = h.store, ver = h.ver, notifyAll = h.notifyAll, net = true, queue = [], pending = new Map(), docListeners = [], clk = Date.now() + 5000, flushing = false;
       if (/[?&]offline=1/.test(location.search)) net = false;   // the page was reopened without a connection
       var hb = window.__hb = { ackDelay: 30, rejectNext: null, dropNext: false, queue: queue, commits: 0, lastOps: null, flushes: 0,
+        serverDocs: new Map(), viewLags: false, setServer: function (path, data) { hb.serverDocs.set(path, clone(data)); },   // what ANOTHER device already committed on the server (the rules and getDocFromServer see it)
         pending: function () { return pending.size; }, persist: /[?&]persist=1/.test(location.search),
         setNet: function (on) { net = !!on; changed(); if (net) schedule(); }, isNet: function () { return net; } };
       function docSnap(r) { var has = store.has(r.path), v = has ? clone(store.get(r.path)) : null; return { id: r.id, exists: function () { return has; }, data: function () { return clone(v); }, metadata: { hasPendingWrites: pending.has(r.path), fromCache: !net } }; }
@@ -27,12 +28,12 @@
           ver.set(o.path, (ver.get(o.path) || 0) + 1); pending.set(o.path, (pending.get(o.path) || 0) + 1);
         });
       }
-      function revert(b) { Object.keys(b.undo).forEach(function (p) { if (b.undo[p] === null) store.delete(p); else store.set(p, b.undo[p]); ver.set(p, (ver.get(p) || 0) + 1); }); }
+      function revert(b) { Object.keys(b.undo).forEach(function (p) { if (!hb.viewLags && hb.serverDocs.has(p)) store.set(p, clone(hb.serverDocs.get(p))); else if (b.undo[p] === null) store.delete(p); else store.set(p, b.undo[p]); ver.set(p, (ver.get(p) || 0) + 1); }); }   // viewLags: this screen has NOT caught up with the server yet after a refusal
       function unpend(b) { b.ops.forEach(function (o) { var n = (pending.get(o.path) || 0) - 1; if (n > 0) pending.set(o.path, n); else pending.delete(o.path); }); }
       // a small mirror of the rules that decide here: create-only documents, the prescription's own rule, an update needs the document to exist
       function checkRules(b) {
         for (var i = 0; i < b.ops.length; i++) {
-          var o = b.ops[i], prev = b.undo[o.path];
+          var o = b.ops[i], prev = hb.serverDocs.has(o.path) ? hb.serverDocs.get(o.path) : b.undo[o.path];
           if (o.op === "update" && prev === null) return { code: "not-found", message: "No document to update: " + o.path };
           if (o.op === "set" && prev && CREATE_ONLY.test(o.path)) return { code: "permission-denied", message: "Create-only document already exists: " + o.path };
           if (/^prescriptions\//.test(o.path)) {
@@ -73,6 +74,12 @@
         return origOn.apply(api, args);
       };
       // getDoc / getDocs include the unsent writes, as the real SDK's local view does; getDoc also reports pending
+      // a direct read of what the server holds: another device's committed documents, else the value before this device's unsent writes
+      api.getDocFromServer = function (r) {
+        if (!net) { var e = new Error("unavailable"); e.code = "unavailable"; return Promise.reject(e); }
+        var v; if (hb.serverDocs.has(r.path)) v = hb.serverDocs.get(r.path); else if (pending.has(r.path)) { var b0 = queue.filter(function (b) { return r.path in b.undo; })[0]; v = b0 ? b0.undo[r.path] : store.get(r.path); } else v = store.get(r.path);
+        var has = v !== undefined && v !== null; return Promise.resolve({ id: r.id, exists: function () { return has; }, data: function () { return has ? clone(v) : undefined; }, metadata: { hasPendingWrites: false, fromCache: false } });
+      };
       var origGet = api.getDoc; api.getDoc = function (r) { return origGet.apply(api, arguments).then(function (s) { s.metadata = { hasPendingWrites: pending.has(r.path), fromCache: !net }; return s; }); };
       var mc = window.MC; if (mc) { mc.waitForPendingWrites = function () { return Promise.resolve(queue.length === 0 && !flushing); }; mc.pendingDocs = function () { return pending.size; }; }
       // reopen: unsent batches saved by an earlier page load are applied again (the SDK keeps its own write queue the same way)

@@ -29,14 +29,22 @@ test("pendingTakenFromJournal: only pending lines of that medicine written after
 test("pendingForOrder: how many pending dispensings of this prescription are on this device", () => {
   assert.deepEqual(PCD.pendingForOrder([line(), line({ requestId: "r2", qty: 3 }), line({ requestId: "r3", status: "refused" }), line({ requestId: "r4", orderId: "o2" })], "o1"), { count: 2, qty: 7 }); assert.deepEqual(PCD.pendingForOrder([], "o1"), { count: 0, qty: 0 });
 });
-test("explainRefusal: plain words for stale prescription, stock, permission, stopped order; always the hand-over warning", () => {
+test("explainRefusal: plain words for stale prescription, stock, permission, stopped order; always the hand-over warning; never a raw code", () => {
   const T = PCD.REFUSAL_TAIL; assert.match(T, /may already have been handed over/); assert.match(T, /pharmacist must decide/);
-  let r = PCD.explainRefusal({ code: "permission-denied" }, { rxBefore: 4, rxNow: 10 }); assert.equal(r.known, true); assert.match(r.reason, /already dispensed .* on another device/); assert.ok(r.text.endsWith(T));
+  let r = PCD.explainRefusal({ code: "permission-denied" }, { rxBefore: 4, rxNow: 10 }); assert.equal(r.known, true); assert.match(r.reason, /Another device dispensed this prescription first/); assert.ok(r.text.endsWith(T)); assert.equal(r.code, "permission-denied");
   r = PCD.explainRefusal({ code: "permission-denied" }, { stockNow: 1, qty: 4 }); assert.match(r.reason, /not enough stock/);
   r = PCD.explainRefusal({ code: "permission-denied" }, { canDispense: false }); assert.match(r.reason, /no longer have permission/);
   r = PCD.explainRefusal({ code: "permission-denied" }, { orderStatusNow: "stopped" }); assert.match(r.reason, /stopped or changed/);
   r = PCD.explainRefusal({ code: "not-found" }, {}); assert.match(r.reason, /not found on the server/); assert.equal(r.known, true);
-  r = PCD.explainRefusal({ code: "permission-denied" }, {}); assert.equal(r.known, false); assert.match(r.reason, /cause is not known on this device: permission-denied/); assert.ok(r.text.endsWith(T));
+  r = PCD.explainRefusal({ code: "permission-denied" }, {}); assert.equal(r.known, false); assert.equal(r.reason, PCD.UNKNOWN_REFUSAL); assert.ok(r.text.endsWith(T)); assert.doesNotMatch(r.text, /permission-denied|not-found|firestore/i, "no raw code for the pharmacist"); assert.match(r.reason, /Another device may have dispensed this prescription first/);
   r = PCD.explainRefusal(null, {}); assert.equal(r.known, false); assert.ok(r.text.endsWith(T));
-  r = PCD.explainRefusal({ code: "permission-denied" }, { rxBefore: 4, rxNow: 4, stockNow: 9, qty: 4, canDispense: true, orderStatusNow: "active" }); assert.equal(r.known, false, "nothing explains it: it says so, it does not guess");
+  r = PCD.explainRefusal({ code: "permission-denied" }, { rxBefore: 4, rxNow: 4, stockNow: 9, qty: 4, canDispense: true, orderStatusNow: "active" }); assert.equal(r.known, false, "nothing explains it: it says so in plain words, it does not guess");
+});
+test("explainRefusal from what the SERVER shows (the owner's case): another device fully dispensed first, whatever this screen's lists say", () => {
+  const ctx = { requestId: "A-req", rxBefore: 0, rxNow: null, server: { rx: { exists: true, qtyDispensed: 6, lastRequestId: "B-req" } }, qty: 6 };
+  let r = PCD.explainRefusal({ code: "permission-denied" }, ctx); assert.equal(r.known, true); assert.match(r.reason, /Another device dispensed this prescription first/); assert.match(r.reason, /server already shows 6 dispensed/); assert.doesNotMatch(r.text, /permission-denied/);
+  r = PCD.explainRefusal({ code: "permission-denied" }, Object.assign({}, ctx, { server: { rx: { exists: true, qtyDispensed: 6, lastRequestId: "A-req" } } })); assert.equal(r.known, false, "if the server's last request is this device's own, it is not 'another device'");
+  r = PCD.explainRefusal({ code: "permission-denied" }, Object.assign({}, ctx, { rxBefore: 6 })); assert.equal(r.known, false, "nothing new since this screen was read");
+  r = PCD.explainRefusal({ code: "permission-denied" }, { requestId: "A", rxBefore: 2, rxExisted: true, server: { rx: { exists: false } } }); assert.match(r.reason, /not found on the server/);
+  r = PCD.explainRefusal({ code: "permission-denied" }, { requestId: "A", qty: 5, server: { stock: 2 } }); assert.match(r.reason, /not enough stock/);
 });
