@@ -228,3 +228,7 @@ Wording rule: notifications are "scheduled on this device", never "delivered".
 - Rules v33: `pc_obs_acks` create uses `existsAfter`/`getAfter` on the triage record, so the triage document and its acknowledgement commit together. Emulator test `v33 observations`.
 - `pc_triage` additive fields (already allowed by v26): `interp` (map, at most 7 measurement keys, written once), `ctx` (map: method, flags.emergency_signs, pregnancy, breathingState), `repeatOf` (string, first reading of the visit that this repeats). No glucose interpretation.
 - The older facility warning ranges (`pc_obs_rules`) stay unchanged; the new interpretation is a separate line with source and version. Open question for the owner: hide the old line where an interpretation exists.
+
+## 29. Dev3 zip 3 and rules v33 CI (2026-12-01)
+- Dev3 zip 3 (reason line "Cannot confirm yet." above a disabled Confirm; corrected real-device script v2) accepted. All unit tests (370) and every browser check pass on one tree (in-memory stand-ins). `sw.js` mc-v51.
+- Rules v33 CI green (102 of 102). The CI log shows "maximum of 1000 expressions" on `pc_triage` create (L704) inside the REFUSED ack batches. The accepted batch in that test was small, so test `v33b` was added with the real visit-screen shape (interp with 7 keys, ctx, repeatOf, two acknowledgements). If v33b fails in CI, the triage create rule must be refactored before Developer 4's zip goes live.
