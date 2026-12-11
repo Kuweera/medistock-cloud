@@ -316,7 +316,7 @@
   function saveFailed(err) {
     const denied = err && err.code === "permission-denied";
     console.warn("save failed", err);
-    const text = window.PCUX ? PCUX.friendlyError(err, "record", "You do not have permission to do this, or it was already recorded on another phone. Check the list and try again.") : "This could not be saved. Check your internet connection and try again.";
+    const text = window.PCUX ? PCUX.friendlyError(err, "record", "You do not have permission to do this, or it was already recorded on another device. Check the list and try again.") : "This could not be saved. Check your internet connection and try again.";
     const el = $("doneMsg"); el.textContent = "NOT SAVED. " + text; el.className = "msg err"; alert(text);
   }
   function ok(m) { const el = $("doneMsg"); el.className = "msg ok"; el.textContent = m; }
@@ -411,7 +411,7 @@
       });
     }
     for (let i = 0; i < ops.length; i += 400) { const b = writeBatch(db); ops.slice(i, i + 400).forEach(o => b.set(o[1], o[2])); b.commit().catch(saveFailed); }
-    ok(count ? count + " more planned administration(s) written on this phone." : "Nothing new to write: the next days are already planned.");
+    ok(count ? count + " more planned administration(s) written on this device." : "Nothing new to write: the next days are already planned.");
     btn.disabled = false; btn.textContent = "Write the next days for all active orders";
   }
 
@@ -462,7 +462,7 @@
       } else h += '<div class="pt-meta">You do not have permission to record administrations.</div>';
     } else {
       h += '<h3 class="sub">Recorded</h3>' + (recs.length ? recs.map(r => '<div class="cand"><div class="pt-name">' + esc(r.attendance === "did_not_attend" ? "Did not attend" : (ST[r.outcome] || r.outcome)) + " at " + esc(hhmm(r.actualAt)) + (r.actualDoseValue != null && r.outcome === "administered" ? " · " + esc(r.actualDoseValue) + " " + esc(r.doseUnit || "") : "") + '</div><div class="pt-meta">By ' + esc(r.administeredByName || "") + (r.actualAt - e.plannedAt > GRACE * 60000 && r.outcome === "administered" ? " · given late" : "") +
-        (r.observations ? "<br>" + esc(r.observations) : "") + (r.adverseReaction ? "<br>Reaction: " + esc(r.adverseReaction) : "") + (r.omissionReason ? "<br>Reason: " + esc(r.omissionReason) : "") + "</div></div>").join("") : '<div class="pt-meta">Record details are loading or not on this phone yet.</div>');
+        (r.observations ? "<br>" + esc(r.observations) : "") + (r.adverseReaction ? "<br>Reaction: " + esc(r.adverseReaction) : "") + (r.omissionReason ? "<br>Reason: " + esc(r.omissionReason) : "") + "</div></div>").join("") : '<div class="pt-meta">Record details are loading or not on this device yet.</div>');
       if (can("mar.amend") && recs.length && e.status !== "cancelled") h += '<button class="btn-small btn-secondary" id="fixBtn" style="width:100%; margin-top:8px;">This record is wrong: correct it</button>';
       if (e.status === "cancelled") h += '<div class="pt-meta">Cancelled' + (e.cancelReason ? ": " + esc(e.cancelReason) : "") + "</div>";
     }
@@ -478,7 +478,7 @@
   function arrive(e) {
     if (!isFac(e) || e.status !== "pending" || e.attendance) return;
     commit([["u", doc(db, "pc_treatment_events", e.id), Object.assign({ attendance: "attended", attendanceAt: Date.now(), attendanceBy: me.id, attendanceByName: myName }, upd())], auditOp(e, "attendance.arrived")]);
-    ok("Arrival recorded on this phone: " + e.patientName + " arrived for " + e.label + ". The dose is still pending.");
+    ok("Arrival recorded on this device: " + e.patientName + " arrived for " + e.label + ". The dose is still pending.");
   }
   // wrong arrival (rules A4): clears the four attendance keys while the dose is still pending
   function undoArrival(e) {
@@ -501,7 +501,7 @@
     const evUpd = { status: outcome, lastRecordId: rref.id, actualAt: at, actualDoseValue: dose, administeredBy: me.id, administeredByName: myName };
     if (dna) { rec.attendance = "did_not_attend"; Object.assign(evUpd, { attendance: "did_not_attend", attendanceAt: Date.now(), attendanceBy: me.id, attendanceByName: myName }); }
     commit([["s", rref, rec], ["u", doc(db, "pc_treatment_events", e.id), Object.assign(evUpd, upd())], auditOp(e, dna ? "attendance.did_not_attend" : "mar." + outcome, { recordId: rref.id, reason: reason || null })]);
-    ok(dna ? "Recorded on this phone: " + e.patientName + " DID NOT ATTEND for " + e.label + ". Reason saved. This is not a missed dose by staff." : "Recorded on this phone: " + (ST[outcome] || outcome) + " — " + e.label + " for " + e.patientName + ".");
+    ok(dna ? "Recorded on this device: " + e.patientName + " DID NOT ATTEND for " + e.label + ". Reason saved. This is not a missed dose by staff." : "Recorded on this device: " + (ST[outcome] || outcome) + " — " + e.label + " for " + e.patientName + ".");
     selId = null; $("actCard").classList.add("hidden");
   }
   function correct(e, rec) {
@@ -556,7 +556,7 @@
     const rref = doc(collection(db, "pc_mar_records"));
     commit([["s", rref, Object.assign(stamp(), { eventId: null, orderId: o.id, planId: o.planId, encounterId: o.encounterId || null, patientId: o.patientId, patientName: o.patientName, label: o.medicineName, kind: "medicine", outcome: "administered", plannedAt: null, actualAt: at, actualDoseValue: dose, doseUnit: o.doseUnit || "", route: o.route || "",
       prescribedDoseValue: o.doseValue, reason: reason, observations: ($("pObs").value || "").trim(), adverseReaction: ($("pAdv").value || "").trim(), omissionReason: null, overrideReason: over || null, warnings: w, status: "active", administeredBy: me.id, administeredByName: myName })], auditOp({ id: o.id, patientId: o.patientId, encounterId: o.encounterId }, "mar.prn", { recordId: rref.id, reason: reason, warnings: w.length })]);
-    ok("As-needed dose recorded on this phone: " + o.medicineName + " for " + o.patientName + "."); selPrn = null; $("actCard").classList.add("hidden");
+    ok("As-needed dose recorded on this device: " + o.medicineName + " for " + o.patientName + "."); selPrn = null; $("actCard").classList.add("hidden");
   }
 
   // ---------- wiring ----------

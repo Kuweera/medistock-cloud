@@ -856,7 +856,7 @@
     $("tPain").value = ""; $("tCons").value = ""; $("tCat").value = ""; updateBmi();
     $("tGluStatus").value = ""; $("tGluDevice").value = ""; $("tGluDevWrap").classList.add("hidden"); $("tGlu").disabled = false; $("tGluNote").textContent = "";   // the unit stays as chosen
     ["tSite", "tEmerg", "tBreath", "tPreg", "tRepeat"].forEach(id => { $(id).value = ""; }); $("tAck").checked = false; $("tAckNote").value = ""; renderObs();
-    ok("Triage saved on this phone. It will sync when you are online." + (ia && ia.needsAck && !wantAck ? " An alert on it still needs acknowledgement: the record stays marked until someone acknowledges it." : ""));
+    ok("Triage saved on this device. It will sync when you are online." + (ia && ia.needsAck && !wantAck ? " An alert on it still needs acknowledgement: the record stays marked until someone acknowledges it." : ""));
   }
   function renderTriage() {
     syncObsForm();
@@ -887,7 +887,7 @@
     logAudit("complaint.add", "pc_complaints/" + ref.id, { name: name });
     bumpStage("in_consultation");
     ["cName", "cOnset", "cDurVal", "cAssoc", "cAgg", "cRel", "cPrev", "cNotes"].forEach(id => { $(id).value = ""; }); $("cDurUnit").value = ""; $("cSev").value = ""; $("cProg").value = "";
-    ok("Complaint saved on this phone.");
+    ok("Complaint saved on this device.");
   }
   function renderComplaints() {
     const live = complaints.filter(c => c.status === "active").sort((a, b) => (a.recordedAt || 0) - (b.recordedAt || 0));
@@ -912,7 +912,7 @@
     logAudit("priormed.add", "pc_prior_medications/" + ref.id, { medicine: name });
     bumpStage("in_consultation");
     ["mName", "mStrength", "mDose", "mFreq", "mRoute", "mDur", "mLast"].forEach(id => { $(id).value = ""; }); $("mDone").value = "unknown"; $("mResp").value = "unknown"; $("mBy").value = "patient";
-    ok("Medicine saved on this phone.");
+    ok("Medicine saved on this device.");
   }
   function renderMeds() {
     const live = meds.filter(m => m.status === "active").sort((a, b) => (a.recordedAt || 0) - (b.recordedAt || 0));
@@ -1004,7 +1004,7 @@
       updateDoc(doc(db, "pc_clinical_notes", editNote.id), { content: n.content, structured: n.structured, updatedAt: serverTimestamp(), updatedBy: me.id }).catch(saveFailed);
       logAudit("note.edit_draft", "pc_clinical_notes/" + editNote.id);
       if (signNow) signNote(editNote.id);
-      resetNoteForm(); ok("Draft updated on this phone."); return;
+      resetNoteForm(); ok("Draft updated on this device."); return;
     }
     const ref = doc(collection(db, "pc_clinical_notes"));
     const base = { noteType: n.type, content: n.content, structured: n.structured, authorId: me.id, authorName: myName, amends: amendOf ? amendOf.id : null };
@@ -1013,7 +1013,7 @@
     setDoc(ref, d).catch(saveFailed);
     logAudit(amendOf ? "note.amend" : (signNow ? "note.sign" : "note.draft"), "pc_clinical_notes/" + ref.id, { noteType: n.type, amends: amendOf ? amendOf.id : null });
     if (!amendOf) bumpStage("in_consultation");
-    resetNoteForm(); ok(amendOf || signNow ? "Signed note saved on this phone." : "Draft saved on this phone.");
+    resetNoteForm(); ok(amendOf || signNow ? "Signed note saved on this device." : "Draft saved on this device.");
   }
   function signNote(id) {
     updateDoc(doc(db, "pc_clinical_notes", id), { status: "signed", signedAt: serverTimestamp(), signedBy: me.id, updatedAt: serverTimestamp(), updatedBy: me.id }).catch(saveFailed);
@@ -1091,7 +1091,7 @@
     });
     b.commit().catch(saveFailed);
     pickedTests = {}; $("oNote").value = ""; $("oPri").value = "routine"; renderOrderPick();
-    ok(ids.length + " test" + (ids.length === 1 ? "" : "s") + " requested. Saved on this phone; the laboratory will see them when it syncs.");
+    ok(ids.length + " test" + (ids.length === 1 ? "" : "s") + " requested. Saved on this device; the laboratory will see them when it syncs.");
   }
   // result text for every result type (single value, panel parameters, organisms)
   function resultBody(r) {
@@ -1172,7 +1172,7 @@
     if (editDx) b.update(doc(db, "pc_diagnoses", editDx.id), { status: "superseded", supersededBy: ref.id, updatedAt: serverTimestamp(), updatedBy: me.id });
     b.set(doc(collection(db, "pc_audit_logs")), auditDoc(editDx ? "diagnosis.change" : "diagnosis.add", "pc_diagnoses/" + ref.id, { name: name, supersedes: editDx ? editDx.id : null }));
     b.commit().catch(saveFailed);
-    const was = !!editDx; resetDx(); ok(was ? "New version of the diagnosis saved on this phone. The earlier version is kept." : "Diagnosis saved on this phone.");
+    const was = !!editDx; resetDx(); ok(was ? "New version of the diagnosis saved on this device. The earlier version is kept." : "Diagnosis saved on this device.");
   }
   function startEditDx(id) {
     const d = diagnoses.find(x => x.id === id); if (!d) return;
@@ -1362,7 +1362,7 @@
     commitOps([["s", ref, Object.assign(stamp(), { encounterId: encId, patientId: enc.patientId, patientName: enc.patientName, encounterNo: enc.encounterNo, title: title, careSetting: $("pSetting").value, priority: $("pPriority").value, startAt: Date.now(),
       expectedEnd: end.iso || null, reviewDate: rev.iso || null, diagnosisIds: ids, diagnosisNames: names, clinicalNotes: $("pNotes").value.trim(), status: "active", prescriberId: me.id, prescriberName: myName })], auditOp("plan.start", "pc_treatment_plans/" + ref.id, { title: title })]);
     ["pTitle", "pEnd", "pReview", "pNotes"].forEach(id => { $(id).value = ""; }); renderPlanDx();
-    ok("Treatment plan started on this phone. Now add medicines or procedures to it.");
+    ok("Treatment plan started on this device. Now add medicines or procedures to it.");
   }
 
   // ----- order builder -----
@@ -1576,7 +1576,7 @@
     win.forEach(e => ops.push(["s", doc(db, "pc_treatment_events", oref.id + "_" + e.idKey), Object.assign(stamp(), { orderId: oref.id, idKey: e.idKey, idx: e.idx, planId: plan.id, encounterId: encId, patientId: enc.patientId, patientName: enc.patientName, kind: kind, label: name, plannedAt: e.plannedAt, plannedLocal: e.plannedLocal, plannedDay: e.plannedDay, tz: e.tz,
       plannedDoseValue: e.doseValue != null ? e.doseValue : order.doseValue, doseUnit: o.doseUnit || "", route: o.route || "", instructions: order.instructions, status: "pending" })]));
     commitOps(ops); closeOrder();
-    ok((kind === "medicine" ? "Medicine order" : "Procedure order") + " saved on this phone" + (mode === "take_home" ? " as a TAKE-HOME medicine: no planned doses are created and staff do not record each dose" : "") + (win.length ? " with " + win.length + " planned administration" + (win.length === 1 ? "" : "s") + (full.length > win.length ? " (the rest are written later: tap 'Write the next days')" : "") : "") + "." +
+    ok((kind === "medicine" ? "Medicine order" : "Procedure order") + " saved on this device" + (mode === "take_home" ? " as a TAKE-HOME medicine: no planned doses are created and staff do not record each dose" : "") + (win.length ? " with " + win.length + " planned administration" + (win.length === 1 ? "" : "s") + (full.length > win.length ? " (the rest are written later: tap 'Write the next days')" : "") : "") + "." +
       (kind === "medicine" ? " Next step: the pharmacy now has this as a pending prescription. Nothing has been dispensed yet." : " Next step: the responsible clinical team carries out this procedure."));
   }
   // What happens to the pharmacy prescription when its order ends. Returns { ops: [optional prescription update], text }.
@@ -1614,7 +1614,7 @@
       ops.push(["s", doc(db, "pc_treatment_events", eid), Object.assign(stamp(), { orderId: id, idKey: e.idKey, idx: e.idx, planId: o.planId, encounterId: o.encounterId, patientId: o.patientId, patientName: o.patientName, kind: o.kind, label: o.kind === "procedure" ? o.procedureName : o.medicineName, plannedAt: e.plannedAt, plannedLocal: e.plannedLocal, plannedDay: e.plannedDay, tz: e.tz,
         plannedDoseValue: e.doseValue != null ? e.doseValue : o.doseValue, doseUnit: o.doseUnit || "", route: o.route || "", instructions: o.instructions || "", status: "pending" })]); });
     if (!ops.length) { ok("Nothing new to write yet: the next days are already planned, or the course has ended."); return; }
-    ops.push(auditOp("order.extend", "pc_treatment_orders/" + id, { added: ops.length })); commitOps(ops); ok(ops.length - 1 + " more planned administration(s) written on this phone.");
+    ops.push(auditOp("order.extend", "pc_treatment_orders/" + id, { added: ops.length })); commitOps(ops); ok(ops.length - 1 + " more planned administration(s) written on this device.");
   }
   // Completing or stopping a whole PLAN. Every active order in it ends with the same meaning; the message counts them.
   function endPlan(pid, status) {
@@ -1667,14 +1667,14 @@
     let req; try { req = PCD.closeVisitWrites({ stamp: stamp, ts: serverTimestamp(), encId: encId, patientId: enc.patientId, by: { id: me.id, name: myName }, note: $("xNote").value }); } catch (e) { alert(e.message); return; }
     updateDoc(doc(db, "pc_encounters", encId), req.update).catch(saveFailed);
     setDoc(doc(collection(db, "pc_audit_logs")), req.audit).catch(saveFailed);
-    ok("Visit closed on this phone.");
+    ok("Visit closed on this device.");
   }
   function cancelVisit() {
     const reason = (window.prompt("Why is this visit being cancelled? (for example opened by mistake)") || "").trim();
     if (reason.length < 3) { if (reason) alert("Please give a short reason."); return; }
     updateDoc(doc(db, "pc_encounters", encId), { status: "cancelled", cancelReason: reason, closedAt: serverTimestamp(), closedBy: me.id, updatedAt: serverTimestamp(), updatedBy: me.id }).catch(saveFailed);
     logAudit("encounter.cancel", "pc_encounters/" + encId, { reason: reason });
-    ok("Visit cancelled on this phone.");
+    ok("Visit cancelled on this device.");
   }
 
   // ---------- DEVELOPER 2: abbreviations in the order form ----------
@@ -1733,7 +1733,7 @@
     delete d.recordedBy; delete d.recordedByName; delete d.recordedAt; delete d.status;
     if (can("consult.sign")) Object.assign(d, { status: "signed", signedBy: me.id, signedByName: myName, signedAt: serverTimestamp() }); else d.status = "draft";
     setDoc(ref, d).catch(saveFailed); logAudit("guideline.accept", "pc_clinical_notes/" + ref.id, { guidelineId: g.id, guidelineVersion: g.version || 1, stage: stage });
-    ok("Recorded in the visit notes on this phone: you reviewed “" + g.title + "”.");
+    ok("Recorded in the visit notes on this device: you reviewed “" + g.title + "”.");
   }
   function dismissGuidance(it, stage) {
     gDis[stage + ":" + it.key] = PCG.dismissRecord(it); gSaveDis();
@@ -1924,7 +1924,7 @@
     if (!encId) { showGate("No visit was chosen."); return; }
     let got = false;
     onSnapshot(query(collection(db, "pc_encounters"), where("businessId", "==", businessId), where("facilityId", "==", facilityId), where("encId", "==", encId), limit(1)), { includeMetadataChanges: true }, s => {
-      if (!s.docs.length) { if (!got) showGate("This visit was not found on this phone yet. Open the visits list while online, then try again."); return; }
+      if (!s.docs.length) { if (!got) showGate("This visit was not found on this device yet. Open the visits list while online, then try again."); return; }
       const first = !enc; enc = { id: s.docs[0].id, ...s.docs[0].data() };
       if (first) {
         got = true; $("shopIndicator").textContent = "Patient Care · " + facility.name; $("gateCard").classList.add("hidden"); $("mainArea").classList.remove("hidden");
