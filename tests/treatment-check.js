@@ -40,7 +40,7 @@ const OUT = process.argv[2] || ".", URL = "http://localhost:8765/tests/treatment
     await f.locator("#aDose").fill("1"); await f.locator('[data-out="administered"]').click(); await page.waitForTimeout(400);
     const r = await all(page, "pc_mar_records"); assert.equal(r.length, 1); assert.equal(r[0].outcome, "administered"); assert.equal(r[0].actualDoseValue, 1); assert.equal(r[0].prescribedDoseValue, 2);
     for (const c of ["dispense_records", "prescriptions", "sales", "inventory"]) assert.equal((await all(page, c)).length, 0, c + " untouched by giving a medicine");
-    await page.waitForTimeout(300); assert.match(await f.locator("body").innerText(), /Recorded on this phone: Given/); assert.equal(await f.locator("#actCard").isVisible(), false, "the card closes after recording");
+    await page.waitForTimeout(300); assert.match(await f.locator("body").innerText(), /Recorded on this device: Given/); assert.equal(await f.locator("#actCard").isVisible(), false, "the card closes after recording");
   }
   // 5. a matching allergy blocks Given until a clinician's authorisation is ticked
   { const { page, f, dialogs } = await open("allergy=1");

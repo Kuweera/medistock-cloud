@@ -30,7 +30,7 @@ for (const file of ["encounter.html", "pharmacy.html"]) {
     assert.equal(after.status, "closed"); assert.equal(after.closedBy, "owner1"); assert.equal(after.closeNote, "Treated and sent home", "note trimmed"); assert.equal(after.updatedBy, "owner1"); assert.ok(after.closedAt && after.updatedAt, "server times set");
     const changed = Object.keys(after).filter(k => JSON.stringify(after[k]) !== JSON.stringify(before[k])); assert.ok(changed.length > 0 && changed.every(k => ALLOWED.indexOf(k) >= 0), "only allowed keys changed: " + changed.join(","));
     const audits = await p.db("all", "pc_audit_logs"); assert.equal(audits.length, audits0 + 1); const a = audits[audits.length - 1]; assert.equal(a.action, "encounter.close"); assert.equal(a.recordPath, "pc_encounters/e1"); assert.equal(a.actorUid, "owner1"); assert.equal(a.encounterId, "e1"); assert.equal(a.patientId, before.patientId);
-    assert.match(await vf.locator("body").innerText(), /Visit closed on this phone\./); await p.ctx.close(); }
+    assert.match(await vf.locator("body").innerText(), /Visit closed on this device\./); await p.ctx.close(); }
 
   /* ================= the pharmacy: who sees the button ================= */
   for (const as of ["pharm", "pharmrx"]) { const p = await open(PH + "?as=" + as); await p.f.locator("#list .rxgroup").first().waitFor(); await p.f.locator('#filters [data-f="done"]').click(); await p.page.waitForTimeout(400);
